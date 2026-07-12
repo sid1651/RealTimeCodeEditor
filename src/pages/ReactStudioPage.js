@@ -3,6 +3,7 @@ import CollaborativeCodeEditor from '../components/CollaborativeCodeEditor';
 import Chat from '../components/Chat';
 import EditorSidebar from '../components/EditorSidebar';
 import EditorTopbar from '../components/EditorTopbar';
+import LiveMousePointers from '../components/LiveMousePointers';
 import RoomCodeLoader from '../components/RoomCodeLoader';
 import { initSocketJS, initSocketCSS } from '../socket';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
@@ -523,6 +524,10 @@ const buildPreviewDocument = (reactCode, cssCode) => `<!DOCTYPE html>
 const ReactStudioPage = () => {
   const socketReactRef = useRef(null);
   const socketCssRef = useRef(null);
+  const presenceSocketRefs = useMemo(
+    () => [socketReactRef, socketCssRef],
+    [socketReactRef, socketCssRef],
+  );
   const codeRef = useRef({ react: '', reactCss: '' });
   const iframeRef = useRef(null);
   const roomLoadedRef = useRef(false);
@@ -1173,8 +1178,12 @@ const ReactStudioPage = () => {
           eyebrow="Collaborative React Workspace"
           onOpenHistory={() => setIsHistoryOpen(true)}
           onOpenInvite={openInviteModal}
+          clients={clients}
+          socketRefs={presenceSocketRefs}
+          selfUsername={username}
         />
 
+        <LiveMousePointers socketRefs={presenceSocketRefs} roomId={roomId} username={username}>
         <div className="editorWrap">
           <div className="editorholder">
             {!collapseEditor.react && (
@@ -1269,6 +1278,7 @@ const ReactStudioPage = () => {
             )}
           </div>
         </div>
+        </LiveMousePointers>
       </div>
 
       {socketsReady && (

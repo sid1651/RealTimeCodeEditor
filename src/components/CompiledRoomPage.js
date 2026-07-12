@@ -16,6 +16,7 @@ import Chat from './Chat';
 import CollaborativeCodeEditor from './CollaborativeCodeEditor';
 import EditorSidebar from './EditorSidebar';
 import EditorTopbar from './EditorTopbar';
+import LiveMousePointers from './LiveMousePointers';
 import RoomCodeLoader from './RoomCodeLoader';
 import { useAuth } from '../context/AuthContext';
 import { initSocketJS } from '../socket';
@@ -815,8 +816,12 @@ const CompiledRoomPage = ({ language }) => {
           eyebrow="Collaborative Workspace"
           onOpenHistory={() => setIsHistoryOpen(true)}
           onOpenInvite={openInviteModal}
+          clients={clients}
+          socketRef={socketRef}
+          selfUsername={username}
         />
 
+        <LiveMousePointers socketRef={socketRef} roomId={roomId} username={username}>
         <div className="editorWrap compiledEditorWrap">
           <div className="compiledEditorMain">
             <div className="editorholder">
@@ -928,6 +933,7 @@ const CompiledRoomPage = ({ language }) => {
             </div>
           </div>
         </div>
+        </LiveMousePointers>
       </div>
 
       {isInviteModalOpen ? <div className="dashboardModalBackdrop" onClick={() => setIsInviteModalOpen(false)} /> : null}

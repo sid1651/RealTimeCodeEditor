@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, ChevronUp, Clock3, Code2, Compass, FolderOpen, MoreHorizontal, Plus, Search, Settings, Share2, Sparkles, Star, Trash2, LogOut, PencilLine, UploadCloud } from 'lucide-react';
+import { ArrowRight, Atom, Bell, Braces, ChevronDown, ChevronUp, Code2, Cpu, FileCode2, FolderOpen, MoreHorizontal, Palette, Plus, Search, Star, Terminal, Trash2, PencilLine, UploadCloud } from 'lucide-react';
 import { v4 as uuidV4 } from 'uuid';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
@@ -10,16 +10,7 @@ import { getRoomAnalytics } from '../utils/analyticsApi';
 import { getNotifications, markNotificationActionCompleted, markNotificationsRead } from '../utils/notificationApi';
 import { updateCommunityProject } from '../utils/communityApi';
 import { getRoomLanguageLabel, getRoomRoute } from '../utils/roomLanguage';
-
-const sidebarItems = [
-  { id: 'dashboard', label: 'Dashboard', icon: Sparkles, path: '/dashboard' },
-  { id: 'community', label: 'Community', icon: Compass, path: '/community' },
-  { id: 'recent', label: 'Recent Rooms', icon: Clock3, path: '/recent-rooms' },
-  { id: 'favorites', label: 'Favorites', icon: Star, path: '/favorites' },
-  { id: 'shared', label: 'Shared', icon: Share2, path: '/shared' },
-  { id: 'trash', label: 'Trash', icon: Trash2, path: '/trash' },
-  { id: 'settings', label: 'Settings', icon: Settings, path: '/settings' },
-];
+import DashboardSidebar from '../components/DashboardSidebar';
 
 const ROOMS_PER_PAGE = 3;
 const NOTIFICATIONS_PER_PAGE = 5;
@@ -27,8 +18,8 @@ const ONBOARDING_STEPS = [
   {
     id: 'sidebar',
     targetId: 'sidebar',
-    title: 'Use the sidebar to move around',
-    description: 'Dashboard, community, favorites, shared rooms, and settings all live here for quick navigation.',
+    title: 'Workspace OS | Kodikos',
+    description: 'Dashboard, community, favorites, and settings all live here for quick navigation.',
   },
   {
     id: 'hero',
@@ -51,13 +42,13 @@ const ONBOARDING_STEPS = [
 ];
 
 const SUPPORTED_LANGUAGES = [
-  { id: 'vanilla', label: 'HTML', tone: 'vanilla' },
-  { id: 'css', label: 'CSS', tone: 'react' },
-  { id: 'javascript', label: 'JavaScript', tone: 'python' },
-  { id: 'react', label: 'React Studio', tone: 'react' },
-  { id: 'python', label: 'Python', tone: 'python' },
-  { id: 'c', label: 'C', tone: 'c' },
-  { id: 'cpp', label: 'C++', tone: 'cpp' },
+  { id: 'vanilla', label: 'HTML', sub: 'Vanilla web room', mode: 'vanilla', accent: '#fb923c', icon: FileCode2 },
+  { id: 'css', label: 'CSS', sub: 'Live style preview', mode: 'vanilla', accent: '#60a5fa', icon: Palette },
+  { id: 'javascript', label: 'JavaScript', sub: 'Run in the browser', mode: 'vanilla', accent: '#facc15', icon: Braces },
+  { id: 'react', label: 'React Studio', sub: 'JSX + live preview', mode: 'react', accent: '#22d3ee', icon: Atom },
+  { id: 'python', label: 'Python', sub: 'Shared terminal', mode: 'python', accent: '#34d399', icon: Terminal },
+  { id: 'c', label: 'C', sub: 'Compile & run', mode: 'c', accent: '#a78bfa', icon: Cpu },
+  { id: 'cpp', label: 'C++', sub: 'Compile & run', mode: 'cpp', accent: '#e879f9', icon: Cpu },
 ];
 
 const formatRelativeTime = (timestamp) => {
@@ -109,7 +100,7 @@ const getOnboardingCardStyle = (targetRect) => {
 const DashboardPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout, updateUser } = useAuth();
+  const { user, updateUser } = useAuth();
   const [rooms, setRooms] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -148,12 +139,8 @@ const DashboardPage = () => {
       case '/':
       case '/dashboard':
         return 'dashboard';
-      case '/recent-rooms':
-        return 'recent';
       case '/favorites':
         return 'favorites';
-      case '/shared':
-        return 'shared';
       case '/trash':
         return 'trash';
       case '/settings':
@@ -291,12 +278,8 @@ const DashboardPage = () => {
     const normalized = searchQuery.trim().toLowerCase();
     let source = [...rooms];
 
-    if (currentSection === 'recent') {
-      source = source.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
-    } else if (currentSection === 'favorites') {
+    if (currentSection === 'favorites') {
       source = source.filter((room) => room.isStarred);
-    } else if (currentSection === 'shared') {
-      source = source.filter((room) => room.privacy === 'shared');
     } else if (currentSection === 'trash') {
       source = [];
     }
@@ -308,20 +291,26 @@ const DashboardPage = () => {
     return source.filter((room) =>
       room.title.toLowerCase().includes(normalized)
       || room.language.toLowerCase().includes(normalized)
-      || room.privacy.toLowerCase().includes(normalized)
     );
   }, [currentSection, rooms, searchQuery]);
 
   const favoriteCount = rooms.filter((room) => room.isStarred).length;
-  const sharedCount = rooms.filter((room) => room.privacy === 'shared').length;
   const publishedCount = rooms.filter((room) => room.community?.isPublished).length;
   const visibleNotifications = notifications.slice(0, visibleNotificationCount);
   const hasMoreNotifications = notifications.length > visibleNotificationCount;
-  const totalRoomPages = Math.max(1, Math.ceil(filteredRooms.length / ROOMS_PER_PAGE));
+  const roomPages = useMemo(() => {
+    if (!filteredRooms.length) {
+      return [];
+    }
+
+    return Array.from({ length: Math.ceil(filteredRooms.length / ROOMS_PER_PAGE) }, (_, index) => (
+      filteredRooms.slice(index * ROOMS_PER_PAGE, (index + 1) * ROOMS_PER_PAGE)
+    ));
+  }, [filteredRooms]);
+
+  const totalRoomPages = Math.max(1, roomPages.length);
   const hasRoomCarousel = filteredRooms.length > ROOMS_PER_PAGE;
-  const visibleRooms = hasRoomCarousel
-    ? filteredRooms.slice(roomPage * ROOMS_PER_PAGE, (roomPage + 1) * ROOMS_PER_PAGE)
-    : filteredRooms;
+  const visibleRooms = roomPages[roomPage] || filteredRooms;
   const currentOnboardingStep = ONBOARDING_STEPS[onboardingStepIndex];
   const onboardingCardStyle = useMemo(
     () => getOnboardingCardStyle(onboardingTargetRect),
@@ -331,6 +320,11 @@ const DashboardPage = () => {
   useEffect(() => {
     setRoomPage((current) => Math.min(current, totalRoomPages - 1));
   }, [totalRoomPages]);
+
+  useEffect(() => {
+    setRoomPage(0);
+    setRoomPageDirection('down');
+  }, [currentSection, searchQuery]);
 
   useEffect(() => {
     if (!isOnboardingOpen || !currentOnboardingStep) {
@@ -407,6 +401,15 @@ const DashboardPage = () => {
   const showNextRoomPage = () => {
     setRoomPageDirection('down');
     setRoomPage((current) => Math.min(totalRoomPages - 1, current + 1));
+  };
+
+  const jumpToRoomPage = (nextPage) => {
+    if (nextPage === roomPage) {
+      return;
+    }
+
+    setRoomPageDirection(nextPage > roomPage ? 'down' : 'up');
+    setRoomPage(nextPage);
   };
 
   const openRoom = async (room) => {
@@ -606,26 +609,12 @@ const DashboardPage = () => {
 
   const sectionMeta = useMemo(() => {
     switch (currentSection) {
-      case 'recent':
-        return {
-          title: 'Recent Rooms',
-          subtitle: `${filteredRooms.length} recently active room${filteredRooms.length === 1 ? '' : 's'}`,
-          emptyTitle: 'No recent rooms yet.',
-          emptyDescription: 'Open a room and it will appear here for quick access.',
-        };
       case 'favorites':
         return {
           title: 'Favorites',
           subtitle: `${filteredRooms.length} starred room${filteredRooms.length === 1 ? '' : 's'}`,
           emptyTitle: 'No favorites yet.',
           emptyDescription: 'Star projects from your dashboard to keep them close.',
-        };
-      case 'shared':
-        return {
-          title: 'Shared Rooms',
-          subtitle: `${filteredRooms.length} shared room${filteredRooms.length === 1 ? '' : 's'}`,
-          emptyTitle: 'No shared rooms yet.',
-          emptyDescription: 'Invite collaborators to a room and it will show up here.',
         };
       case 'trash':
         return {
@@ -646,58 +635,13 @@ const DashboardPage = () => {
 
   return (
     <div className="dashboardPage">
-      <aside className="dashboardSidebar" data-tour-id="sidebar">
-        <div className="dashboardBrand">
-          <img src="/logo-dark.png" alt="Kodikos logo" />
-          <div>
-            <p className="dashboardBrandEyebrow">Workspace OS</p>
-            <h2>Kodikos</h2>
-          </div>
-        </div>
-
-        <nav className="dashboardNav">
-          {sidebarItems.map((item) => {
-            const Icon = item.icon;
-            const count = item.id === 'favorites'
-              ? favoriteCount
-              : item.id === 'community'
-                ? publishedCount
-              : item.id === 'shared'
-                ? sharedCount
-                : item.id === 'recent'
-                  ? rooms.length
-                  : undefined;
-
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`dashboardNavItem ${currentSection === item.id ? 'active' : ''}`}
-                onClick={() => navigate(item.path)}
-              >
-                <span className="dashboardNavLabel">
-                  <Icon size={17} />
-                  {item.label}
-                </span>
-                {typeof count === 'number' ? <span className="dashboardNavCount">{count}</span> : null}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="dashboardSidebarFoot">
-          <div className="dashboardUserCard">
-            <div className="dashboardUserAvatar">{user?.name?.[0] || 'K'}</div>
-            <div>
-              <p>{user?.name || 'Kodikos User'}</p>
-              <span>{user?.email}</span>
-            </div>
-          </div>
-          <button type="button" className="dashboardLogout" onClick={() => { logout(); navigate('/signin'); }}>
-            <LogOut size={16} /> Sign Out
-          </button>
-        </div>
-      </aside>
+      <DashboardSidebar
+        active={currentSection}
+        counts={{
+          favorites: favoriteCount,
+          community: publishedCount,
+        }}
+      />
 
       <div className="dashboardShell">
         <header className="dashboardTopbar">
@@ -793,30 +737,10 @@ const DashboardPage = () => {
                 <button type="button" className="btn-primary" onClick={() => navigate('/home')}>
                   <Plus size={18} /> New Room
                 </button>
-                <button type="button" className="btn-outline" onClick={() => navigate('/recent-rooms')}>
-                  <FolderOpen size={18} /> Browse Recent
-                </button>
               </div>
             </div>
           </section>
 
-          {currentSection === 'dashboard' ? (
-            <section className="languageCarouselSection" aria-label="Supported languages">
-              <div className="languageCarouselViewport">
-                <div className="languageCarouselTrack">
-                  {[...SUPPORTED_LANGUAGES, ...SUPPORTED_LANGUAGES].map((language, index) => (
-                    <div
-                      key={`${language.id}-${index}`}
-                      className={`languageCarouselChip ${language.tone}`}
-                    >
-                      <span className="languageCarouselDot" aria-hidden="true" />
-                      <span>{language.label}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-          ) : null}
 
           {currentSection === 'settings' ? (
             <section className="dashboardRoomsSection settingsSection">
@@ -906,6 +830,18 @@ const DashboardPage = () => {
                     >
                       <ChevronDown size={16} />
                     </button>
+                    <div className="roomCarouselDots" aria-label="Project row pages">
+                      {roomPages.map((_, index) => (
+                        <button
+                          key={`room-page-dot-${index}`}
+                          type="button"
+                          className={`roomCarouselDot ${index === roomPage ? 'active' : ''}`}
+                          onClick={() => jumpToRoomPage(index)}
+                          aria-label={`Show project row ${index + 1}`}
+                          aria-pressed={index === roomPage}
+                        />
+                      ))}
+                    </div>
                   </div>
                 ) : null}
                 <button type="button" className="btn-outline" onClick={fetchRooms}>
@@ -959,13 +895,13 @@ const DashboardPage = () => {
 
                     <div className="roomCardFooter">
                       <button type="button" className="dashboardMiniBtn" onClick={() => openPublishModal(room)}>
-                        <UploadCloud size={16} /> {room.community?.isPublished ? 'Update Publish' : 'Publish'}
+                        <UploadCloud size={16} /> <span>{room.community?.isPublished ? 'Update Publish' : 'Publish'}</span>
                       </button>
                       <button type="button" className="dashboardMiniBtn" onClick={() => toggleStar(room)}>
-                        <Star size={16} fill={room.isStarred ? 'currentColor' : 'none'} /> {room.isStarred ? 'Starred' : 'Star'}
+                        <Star size={16} fill={room.isStarred ? 'currentColor' : 'none'} /> <span>{room.isStarred ? 'Starred' : 'Star'}</span>
                       </button>
                       <button type="button" className="dashboardMiniBtn" onClick={() => deleteRoom(room)}>
-                        <Trash2 size={16} /> Delete
+                        <Trash2 size={16} /> <span>Delete</span>
                       </button>
                       <button type="button" className="btn-primary roomOpenBtn" onClick={() => openRoom(room)}>
                         Open

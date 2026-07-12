@@ -12,7 +12,7 @@ const Client = ({ username, role = 'editor', isLeader = false, canManageRole = f
             className='client'
         >
             <div className='clientMain'>
-                <Avatar name={username} size={50} round='14px'/>
+                <Avatar name={username} size={34} round='10px'/>
                 <div className='clientMeta'>
                     <span className='username'>{username}</span>
                     <div className='clientBadges'>

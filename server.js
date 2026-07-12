@@ -406,6 +406,15 @@ function setupNamespace(namespace) {
       });
     });
 
+    socket.on('pointer-move', ({ roomId, username, x, y }) => {
+      socket.in(roomId).emit('pointer-move', {
+        socketId: socket.id,
+        username,
+        x,
+        y,
+      });
+    });
+
     socket.on(ACTIONS.UPDATE_ROLE, async ({ roomId, participantId, role }) => {
       const requester = userSocketMap[socket.id];
       const roomState = getRoomState(roomId);

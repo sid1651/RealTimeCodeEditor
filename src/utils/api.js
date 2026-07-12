@@ -1,6 +1,27 @@
 import axios from 'axios';
 import { backend, getBackendCandidates } from '../socket';
-import { getStoredToken } from './auth';
+import { clearAuthSession, getStoredToken } from './auth';
+
+// Endpoints where a 401 means "bad credentials", not "your session expired".
+const CREDENTIAL_ENDPOINTS = ['/api/auth/login', '/api/auth/register', '/api/auth/google', '/api/auth/github', '/api/auth/verify'];
+
+export const SESSION_EXPIRED_EVENT = 'kodikos:session-expired';
+
+let sessionExpiryNotified = false;
+
+const handleSessionExpiry = (requestUrl) => {
+  if (sessionExpiryNotified) return;
+  if (CREDENTIAL_ENDPOINTS.some((endpoint) => requestUrl.includes(endpoint))) return;
+
+  sessionExpiryNotified = true;
+  clearAuthSession();
+  window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+
+  // Allow future expiries (e.g. after the user signs back in) to notify again.
+  setTimeout(() => {
+    sessionExpiryNotified = false;
+  }, 2000);
+};
 
 let activeBackend = backend;
 
@@ -56,9 +77,11 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
+    const requestUrl = error.response?.request?.responseURL || `${error.config?.baseURL || ''}${error.config?.url || ''}`;
+
     console.error('[api:error]', {
       message: error.message,
-      requestUrl: error.response?.request?.responseURL || `${error.config?.baseURL || ''}${error.config?.url || ''}`,
+      requestUrl,
       status: error.response?.status || null,
       contentType: error.response?.headers?.['content-type'] || null,
       responsePreview: typeof error.response?.data === 'string'
@@ -66,6 +89,12 @@ api.interceptors.response.use(
         : error.response?.data || null,
       baseCandidates: getApiBaseUrlCandidates(),
     });
+
+    // A 401 on an authenticated request means the token is expired or revoked.
+    const hadToken = Boolean(error.config?.headers?.Authorization);
+    if (error.response?.status === 401 && hadToken) {
+      handleSessionExpiry(requestUrl);
+    }
 
     return Promise.reject(error);
   }

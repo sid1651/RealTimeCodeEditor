@@ -14,10 +14,9 @@ import CppRoomPage from './pages/CppRoomPage';
 import DashboardPage from './pages/DashboardPage';
 import CommunityPage from './pages/CommunityPage';
 import CommunityProjectPage from './pages/CommunityProjectPage';
+import CommunityComponentPage from './pages/CommunityComponentPage';
 import CommunityEmbedPage from './pages/CommunityEmbedPage';
-import RecentRoomsPage from './pages/RecentRoomsPage';
 import FavoritesPage from './pages/FavoritesPage';
-import SharedRoomsPage from './pages/SharedRoomsPage';
 import TrashPage from './pages/TrashPage';
 import SettingsPage from './pages/SettingsPage';
 import { ToastContainer } from 'react-toastify';
@@ -51,12 +50,11 @@ function App() {
           <Route path="/" element={<PublicHomeRoute />} ></Route>
           <Route path="/landing" element ={<LandingPage/>}></Route>
           <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} ></Route>
-          <Route path="/recent-rooms" element={<ProtectedRoute><RecentRoomsPage /></ProtectedRoute>} ></Route>
           <Route path="/favorites" element={<ProtectedRoute><FavoritesPage /></ProtectedRoute>} ></Route>
-          <Route path="/shared" element={<ProtectedRoute><SharedRoomsPage /></ProtectedRoute>} ></Route>
           <Route path="/trash" element={<ProtectedRoute><TrashPage /></ProtectedRoute>} ></Route>
           <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} ></Route>
           <Route path="/community" element={<ProtectedRoute><CommunityPage /></ProtectedRoute>} ></Route>
+          <Route path="/community/components/:roomId" element={<CommunityComponentPage />} ></Route>
           <Route path="/community/:roomId" element={<CommunityProjectPage />} ></Route>
           <Route path="/embed/:roomId" element={<CommunityEmbedPage />} ></Route>
           <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} ></Route>

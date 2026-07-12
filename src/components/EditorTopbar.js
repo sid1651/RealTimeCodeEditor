@@ -1,5 +1,6 @@
 import React from 'react';
 import { History, UserPlus } from 'lucide-react';
+import PresenceBar from './PresenceBar';
 
 const EditorTopbar = ({
   roomId,
@@ -7,6 +8,10 @@ const EditorTopbar = ({
   onOpenHistory,
   onOpenInvite,
   inviteLabel = 'Invite Email',
+  clients = [],
+  socketRef,
+  socketRefs,
+  selfUsername,
 }) => {
   return (
     <div className="editorTopbar">
@@ -16,6 +21,7 @@ const EditorTopbar = ({
       </div>
 
       <div className="editorTopbarActions">
+        <PresenceBar clients={clients} socketRef={socketRef} socketRefs={socketRefs} selfUsername={selfUsername} />
         <button
           type="button"
           className="btn-outline editorTopbarBtn"

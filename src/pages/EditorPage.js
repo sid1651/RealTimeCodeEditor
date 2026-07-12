@@ -5,6 +5,7 @@ import EditorCSS from '../components/Editorcss';
 import Chat from '../components/Chat';
 import EditorSidebar from '../components/EditorSidebar';
 import EditorTopbar from '../components/EditorTopbar';
+import LiveMousePointers from '../components/LiveMousePointers';
 import RoomCodeLoader from '../components/RoomCodeLoader';
 import { initSocketJS, initSocketHTML, initSocketCSS } from '../socket';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
@@ -37,6 +38,10 @@ const EditorPage = () => {
   const socketJSRef = useRef(null);
   const socketHTMLRef = useRef(null);
   const socketCSSRef = useRef(null);
+  const presenceSocketRefs = useMemo(
+    () => [socketJSRef, socketHTMLRef, socketCSSRef],
+    [socketJSRef, socketHTMLRef, socketCSSRef],
+  );
   const roomLoadedRef = useRef(false);
   const latestCodeRef = useRef({ javascript: '', html: '', css: '' });
 
@@ -760,8 +765,12 @@ const EditorPage = () => {
           eyebrow="Collaborative Workspace"
           onOpenHistory={() => setIsHistoryOpen(true)}
           onOpenInvite={openInviteModal}
+          clients={clients}
+          socketRefs={presenceSocketRefs}
+          selfUsername={username}
         />
 
+        <LiveMousePointers socketRefs={presenceSocketRefs} roomId={roomId} username={username}>
         <div className="editorWrap">
           <div className='editorholder'>
             {/* JavaScript Editor */}
@@ -888,6 +897,7 @@ const EditorPage = () => {
             )}
           </div>
         </div>
+        </LiveMousePointers>
       </div>
 
       {isInviteModalOpen && <div className="dashboardModalBackdrop" onClick={() => setIsInviteModalOpen(false)} />}

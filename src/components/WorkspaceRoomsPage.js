@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { deleteRoom as deleteRoomRequest, getUserRooms, updateRoom } from '../utils/roomApi';
 import { getRoomLanguageLabel, getRoomRoute } from '../utils/roomLanguage';
+import WorkspaceLayout from './WorkspaceLayout';
 
 const iconMap = {
   recent: Clock3,
@@ -121,6 +122,7 @@ const WorkspaceRoomsPage = ({
   };
 
   return (
+    <WorkspaceLayout active={pageKey}>
     <div className="workspaceStandalonePage">
       <div className="workspaceStandaloneShell">
         <header className="workspaceStandaloneTopbar">
@@ -211,10 +213,10 @@ const WorkspaceRoomsPage = ({
 
                   <div className="roomCardFooter">
                     <button type="button" className="dashboardMiniBtn" onClick={() => toggleStar(room)}>
-                      <Star size={16} fill={room.isStarred ? 'currentColor' : 'none'} /> {room.isStarred ? 'Starred' : 'Star'}
+                      <Star size={16} fill={room.isStarred ? 'currentColor' : 'none'} /> <span>{room.isStarred ? 'Starred' : 'Star'}</span>
                     </button>
                     <button type="button" className="dashboardMiniBtn" onClick={() => deleteRoom(room)}>
-                      <Trash2 size={16} /> Delete
+                      <Trash2 size={16} /> <span>Delete</span>
                     </button>
                     <button type="button" className="btn-primary roomOpenBtn" onClick={() => openRoom(room)}>
                       Open
@@ -236,6 +238,7 @@ const WorkspaceRoomsPage = ({
         </section>
       </div>
     </div>
+    </WorkspaceLayout>
   );
 };
 

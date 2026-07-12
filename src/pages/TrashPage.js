@@ -1,11 +1,13 @@
 import React from 'react';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import WorkspaceLayout from '../components/WorkspaceLayout';
 
 const TrashPage = () => {
   const navigate = useNavigate();
 
   return (
+    <WorkspaceLayout active="trash">
     <div className="workspaceStandalonePage">
       <div className="workspaceStandaloneShell">
         <header className="workspaceStandaloneTopbar">
@@ -34,6 +36,7 @@ const TrashPage = () => {
         </section>
       </div>
     </div>
+    </WorkspaceLayout>
   );
 };
 

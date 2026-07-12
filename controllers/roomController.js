@@ -76,6 +76,24 @@ const formatRoom = (room) => ({
     viewCount: room.community?.viewCount || 0,
     likeCount: room.community?.likedBy?.length || 0,
     likedBy: room.community?.likedBy || [],
+    component: {
+      isListed: Boolean(room.community?.component?.isListed),
+      summary: room.community?.component?.summary || '',
+      category: room.community?.component?.category || 'ui',
+      framework: room.community?.component?.framework || room.language || 'react',
+      difficulty: room.community?.component?.difficulty || 'starter',
+      installCommand: room.community?.component?.installCommand || '',
+      usageExample: room.community?.component?.usageExample || '',
+      features: room.community?.component?.features || [],
+      dependencies: room.community?.component?.dependencies || [],
+      repositoryUrl: room.community?.component?.repositoryUrl || '',
+      demoUrl: room.community?.component?.demoUrl || '',
+      docsUrl: room.community?.component?.docsUrl || '',
+      publishedAt: room.community?.component?.publishedAt || null,
+      viewCount: room.community?.component?.viewCount || 0,
+      likeCount: room.community?.component?.likedBy?.length || 0,
+      likedBy: room.community?.component?.likedBy || [],
+    },
   },
   createdAt: room.createdAt,
   updatedAt: room.updatedAt,
@@ -112,6 +130,35 @@ const formatCommunityRoom = (room, currentUserId = null) => ({
     })),
 });
 
+const formatCommunityComponent = (room, currentUserId = null) => ({
+  ...formatRoom(room),
+  ownerProfile: {
+    id: room.owner?._id || room.owner,
+    name: room.owner?.name || room.collaborators?.[0]?.name || 'Kodikos Creator',
+    email: room.owner?.email || '',
+  },
+  component: {
+    isListed: Boolean(room.community?.component?.isListed),
+    summary: room.community?.component?.summary || '',
+    category: room.community?.component?.category || 'ui',
+    framework: room.community?.component?.framework || room.language || 'react',
+    difficulty: room.community?.component?.difficulty || 'starter',
+    installCommand: room.community?.component?.installCommand || '',
+    usageExample: room.community?.component?.usageExample || '',
+    features: room.community?.component?.features || [],
+    dependencies: room.community?.component?.dependencies || [],
+    repositoryUrl: room.community?.component?.repositoryUrl || '',
+    demoUrl: room.community?.component?.demoUrl || '',
+    docsUrl: room.community?.component?.docsUrl || '',
+    publishedAt: room.community?.component?.publishedAt || null,
+    viewCount: room.community?.component?.viewCount || 0,
+    likeCount: room.community?.component?.likedBy?.length || 0,
+    isLikedByViewer: currentUserId
+      ? room.community?.component?.likedBy?.some((userId) => userId.toString() === currentUserId.toString())
+      : false,
+  },
+});
+
 const formatSnapshot = (snapshot, room) => ({
   snapshotId: snapshot.snapshotId,
   roomId: room.roomId,
@@ -128,6 +175,62 @@ const getTemplateCode = (language, template) => {
 };
 
 const getRequestUserId = (req) => req.user?.id?.toString?.() || req.user?._id?.toString?.() || null;
+
+const normalizeUniqueList = (values, limit = 6) => (
+  Array.isArray(values)
+    ? [...new Set(values.map((value) => `${value}`.trim()).filter(Boolean))].slice(0, limit)
+    : []
+);
+
+const normalizeTagList = (values, limit = 6) => normalizeUniqueList(values, limit).map((value) => value.toLowerCase());
+
+const normalizeOptionalUrl = (value) => {
+  if (typeof value !== 'string') {
+    return '';
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return '';
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  return `https://${trimmed}`;
+};
+
+const ensureCommunityDefaults = (room) => {
+  if (!room.community) {
+    room.community = {};
+  }
+
+  if (!room.community.component) {
+    room.community.component = {};
+  }
+
+  room.community.isPublished = Boolean(room.community.isPublished);
+  room.community.description = room.community.description || '';
+  room.community.tags = Array.isArray(room.community.tags) ? room.community.tags : [];
+  room.community.viewCount = room.community.viewCount || 0;
+  room.community.likedBy = Array.isArray(room.community.likedBy) ? room.community.likedBy : [];
+
+  room.community.component.isListed = Boolean(room.community.component.isListed);
+  room.community.component.summary = room.community.component.summary || '';
+  room.community.component.category = room.community.component.category || 'ui';
+  room.community.component.framework = room.community.component.framework || room.language || 'react';
+  room.community.component.difficulty = room.community.component.difficulty || 'starter';
+  room.community.component.installCommand = room.community.component.installCommand || '';
+  room.community.component.usageExample = room.community.component.usageExample || '';
+  room.community.component.features = Array.isArray(room.community.component.features) ? room.community.component.features : [];
+  room.community.component.dependencies = Array.isArray(room.community.component.dependencies) ? room.community.component.dependencies : [];
+  room.community.component.repositoryUrl = room.community.component.repositoryUrl || '';
+  room.community.component.demoUrl = room.community.component.demoUrl || '';
+  room.community.component.docsUrl = room.community.component.docsUrl || '';
+  room.community.component.viewCount = room.community.component.viewCount || 0;
+  room.community.component.likedBy = Array.isArray(room.community.component.likedBy) ? room.community.component.likedBy : [];
+};
 
 const isRoomOwner = (room, userId) => room.owner.toString() === userId.toString();
 
@@ -420,20 +523,8 @@ const updateRoomCommunity = async (req, res) => {
       tags = [],
     } = req.body || {};
 
-    const normalizedTags = Array.isArray(tags)
-      ? [...new Set(tags.map((tag) => `${tag}`.trim().toLowerCase()).filter(Boolean))].slice(0, 6)
-      : [];
-
-    if (!room.community) {
-      room.community = {
-        isPublished: false,
-        description: '',
-        tags: [],
-        publishedAt: null,
-        viewCount: 0,
-        likedBy: [],
-      };
-    }
+    const normalizedTags = normalizeTagList(tags, 6);
+    ensureCommunityDefaults(room);
 
     if (typeof isPublished === 'boolean') {
       room.community.isPublished = isPublished;
@@ -490,6 +581,213 @@ const getCommunityRooms = async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ message: 'Unable to fetch community projects.', details: error.message });
+  }
+};
+
+const updateRoomCommunityComponent = async (req, res) => {
+  try {
+    const room = await Room.findOne({ roomId: req.params.roomId });
+
+    if (!room) {
+      return res.status(404).json({ message: 'Room not found.' });
+    }
+
+    if (room.owner.toString() !== req.user.id.toString()) {
+      return res.status(403).json({ message: 'Only the room owner can publish this component.' });
+    }
+
+    const {
+      isListed,
+      summary = '',
+      category = 'ui',
+      framework,
+      difficulty = 'starter',
+      installCommand = '',
+      usageExample = '',
+      features = [],
+      dependencies = [],
+      repositoryUrl = '',
+      demoUrl = '',
+      docsUrl = '',
+    } = req.body || {};
+
+    ensureCommunityDefaults(room);
+
+    const normalizedDifficulty = ['starter', 'intermediate', 'advanced'].includes(difficulty)
+      ? difficulty
+      : 'starter';
+
+    const normalizedFramework = typeof framework === 'string' && framework.trim()
+      ? framework.trim().toLowerCase()
+      : room.language;
+
+    room.community.component.isListed = typeof isListed === 'boolean'
+      ? isListed
+      : room.community.component.isListed;
+    room.community.component.summary = typeof summary === 'string'
+      ? summary.trim()
+      : room.community.component.summary;
+    room.community.component.category = typeof category === 'string' && category.trim()
+      ? category.trim().toLowerCase()
+      : room.community.component.category;
+    room.community.component.framework = normalizedFramework;
+    room.community.component.difficulty = normalizedDifficulty;
+    room.community.component.installCommand = typeof installCommand === 'string'
+      ? installCommand.trim()
+      : room.community.component.installCommand;
+    room.community.component.usageExample = typeof usageExample === 'string'
+      ? usageExample.trim()
+      : room.community.component.usageExample;
+    room.community.component.features = normalizeUniqueList(features, 8);
+    room.community.component.dependencies = normalizeUniqueList(dependencies, 8);
+    room.community.component.repositoryUrl = normalizeOptionalUrl(repositoryUrl);
+    room.community.component.demoUrl = normalizeOptionalUrl(demoUrl);
+    room.community.component.docsUrl = normalizeOptionalUrl(docsUrl);
+    room.community.component.publishedAt = room.community.component.isListed
+      ? room.community.component.publishedAt || new Date()
+      : null;
+
+    if (room.community.component.isListed) {
+      room.privacy = 'shared';
+    }
+
+    await room.save();
+
+    return res.status(200).json({
+      message: room.community.component.isListed
+        ? 'Component published to the community catalog.'
+        : 'Component removed from the community catalog.',
+      room: formatRoom(room),
+      component: formatCommunityComponent(room, req.user._id),
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Unable to update community component.', details: error.message });
+  }
+};
+
+const getCommunityComponents = async (req, res) => {
+  try {
+    const query = `${req.query.q || ''}`.trim();
+    const category = `${req.query.category || ''}`.trim().toLowerCase();
+    const framework = `${req.query.framework || ''}`.trim().toLowerCase();
+    const difficulty = `${req.query.difficulty || ''}`.trim().toLowerCase();
+    const filter = {
+      'community.component.isListed': true,
+    };
+
+    if (query) {
+      const regex = new RegExp(query, 'i');
+      filter.$or = [
+        { title: regex },
+        { 'community.component.summary': regex },
+        { 'community.component.features': regex },
+        { 'community.component.dependencies': regex },
+        { 'community.tags': regex },
+      ];
+    }
+
+    if (category && category !== 'all') {
+      filter['community.component.category'] = category;
+    }
+
+    if (framework && framework !== 'all') {
+      filter['community.component.framework'] = framework;
+    }
+
+    if (difficulty && difficulty !== 'all') {
+      filter['community.component.difficulty'] = difficulty;
+    }
+
+    const rooms = await Room.find(filter)
+      .populate('owner', 'name email')
+      .sort({ 'community.component.publishedAt': -1, updatedAt: -1 })
+      .limit(60);
+
+    const currentUserId = getRequestUserId(req);
+
+    return res.status(200).json({
+      components: rooms.map((room) => formatCommunityComponent(room, currentUserId)),
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Unable to fetch community components.', details: error.message });
+  }
+};
+
+const getCommunityComponentDetail = async (req, res) => {
+  try {
+    const room = await Room.findOne({ roomId: req.params.roomId, 'community.component.isListed': true })
+      .populate('owner', 'name email');
+
+    if (!room) {
+      return res.status(404).json({ message: 'Published component not found.' });
+    }
+
+    ensureCommunityDefaults(room);
+    room.community.component.viewCount = (room.community.component.viewCount || 0) + 1;
+    await room.save();
+
+    return res.status(200).json({
+      component: formatCommunityComponent(room, getRequestUserId(req)),
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Unable to fetch community component.', details: error.message });
+  }
+};
+
+const trackCommunityComponentView = async (req, res) => {
+  try {
+    const room = await Room.findOne({ roomId: req.params.roomId, 'community.component.isListed': true })
+      .populate('owner', 'name email');
+
+    if (!room) {
+      return res.status(404).json({ message: 'Published component not found.' });
+    }
+
+    ensureCommunityDefaults(room);
+    room.community.component.viewCount = (room.community.component.viewCount || 0) + 1;
+    await room.save();
+
+    return res.status(200).json({
+      message: 'Component view tracked.',
+      component: formatCommunityComponent(room, getRequestUserId(req)),
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Unable to track component view.', details: error.message });
+  }
+};
+
+const toggleCommunityComponentLike = async (req, res) => {
+  try {
+    const room = await Room.findOne({ roomId: req.params.roomId, 'community.component.isListed': true })
+      .populate('owner', 'name email');
+
+    if (!room) {
+      return res.status(404).json({ message: 'Published component not found.' });
+    }
+
+    ensureCommunityDefaults(room);
+
+    const existingIndex = room.community.component.likedBy.findIndex(
+      (userId) => userId.toString() === req.user._id.toString()
+    );
+
+    let isLikedByViewer = false;
+
+    if (existingIndex >= 0) {
+      room.community.component.likedBy.splice(existingIndex, 1);
+    } else {
+      room.community.component.likedBy.push(req.user._id);
+      isLikedByViewer = true;
+    }
+
+    await room.save();
+
+    return res.status(200).json({
+      message: isLikedByViewer ? 'Component liked.' : 'Component unliked.',
+      component: formatCommunityComponent(room, req.user._id),
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Unable to update component like.', details: error.message });
   }
 };
 
@@ -938,14 +1236,19 @@ module.exports = {
   getUserRooms,
   getUserRoomAnalytics,
   getCommunityRooms,
+  getCommunityComponents,
+  getCommunityComponentDetail,
   getCommunityRoomDetail,
   getRoomById,
   updateRoom,
   updateRoomCommunity,
+  updateRoomCommunityComponent,
   trackCommunityView,
+  trackCommunityComponentView,
   addCommunityComment,
   remixCommunityProject,
   toggleCommunityLike,
+  toggleCommunityComponentLike,
   inviteUserToRoom,
   deleteRoom,
   listRoomSnapshots,

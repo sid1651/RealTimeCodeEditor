@@ -4,16 +4,16 @@ import { ChevronLeft, ChevronRight, Copy, Eye, History, LogOut, MessageSquare, P
 import Client from './Client';
 
 const joinRequestShellStyle = {
-  marginBottom: '18px',
-  padding: '16px',
-  borderRadius: '18px',
+  marginBottom: '10px',
+  padding: '10px 12px',
+  borderRadius: '14px',
   background: 'rgba(59, 130, 246, 0.08)',
   border: '1px solid rgba(96, 165, 250, 0.18)',
 };
 
 const joinRequestTitleStyle = {
   margin: 0,
-  fontSize: '13px',
+  fontSize: '11px',
   fontWeight: 700,
   color: '#bfdbfe',
   textTransform: 'uppercase',
@@ -24,15 +24,16 @@ const joinRequestCardStyle = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: '12px',
-  padding: '12px 14px',
-  borderRadius: '14px',
+  gap: '8px',
+  padding: '8px 10px',
+  borderRadius: '12px',
   background: 'rgba(15, 23, 42, 0.72)',
 };
 
 const joinRequestButtonStyle = {
   width: 'auto',
-  padding: '10px 12px',
+  padding: '7px 10px',
+  fontSize: '0.78rem',
 };
 
 const unreadDotStyle = {
@@ -109,7 +110,7 @@ const EditorSidebar = ({
           </div>
         )}
         {!isCollapsed && (
-          <div className="clientList" style={{ padding: '20px 0' }}>
+          <div className="clientList" style={{ padding: '8px 0' }}>
             <AnimatePresence>
               {clients.map((client) => (
                 <Client
@@ -128,7 +129,7 @@ const EditorSidebar = ({
           {!isCollapsed && (
             <button
               className="btn-primary"
-              style={{ marginBottom: '10px', position: 'relative' }}
+              style={{ position: 'relative' }}
               onClick={onOpenChat}
             >
               <MessageSquare size={16} /> Chat

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import LandingPage from '../pages/landingpage';
 
 const PublicHomeRoute = () => {
   const { isAuthenticated, isAuthLoading } = useAuth();
@@ -13,7 +14,7 @@ const PublicHomeRoute = () => {
     return <Navigate to="/dashboard" replace />;
   }
 
-  return <Navigate to="/signup" replace />;
+  return <LandingPage />;
 };
 
 export default PublicHomeRoute;

@@ -97,6 +97,86 @@ const communitySchema = new mongoose.Schema(
       ref: 'User',
       default: [],
     },
+    component: {
+      isListed: {
+        type: Boolean,
+        default: false,
+      },
+      summary: {
+        type: String,
+        trim: true,
+        default: '',
+        maxlength: 240,
+      },
+      category: {
+        type: String,
+        trim: true,
+        default: 'ui',
+        maxlength: 40,
+      },
+      framework: {
+        type: String,
+        trim: true,
+        default: 'react',
+        maxlength: 40,
+      },
+      difficulty: {
+        type: String,
+        enum: ['starter', 'intermediate', 'advanced'],
+        default: 'starter',
+      },
+      installCommand: {
+        type: String,
+        trim: true,
+        default: '',
+        maxlength: 200,
+      },
+      usageExample: {
+        type: String,
+        trim: true,
+        default: '',
+        maxlength: 1200,
+      },
+      features: {
+        type: [String],
+        default: [],
+      },
+      dependencies: {
+        type: [String],
+        default: [],
+      },
+      repositoryUrl: {
+        type: String,
+        trim: true,
+        default: '',
+        maxlength: 500,
+      },
+      demoUrl: {
+        type: String,
+        trim: true,
+        default: '',
+        maxlength: 500,
+      },
+      docsUrl: {
+        type: String,
+        trim: true,
+        default: '',
+        maxlength: 500,
+      },
+      publishedAt: {
+        type: Date,
+        default: null,
+      },
+      viewCount: {
+        type: Number,
+        default: 0,
+      },
+      likedBy: {
+        type: [mongoose.Schema.Types.ObjectId],
+        ref: 'User',
+        default: [],
+      },
+    },
   },
   { _id: false }
 );
@@ -235,6 +315,23 @@ const roomSchema = new mongoose.Schema(
         publishedAt: null,
         viewCount: 0,
         likedBy: [],
+        component: {
+          isListed: false,
+          summary: '',
+          category: 'ui',
+          framework: 'react',
+          difficulty: 'starter',
+          installCommand: '',
+          usageExample: '',
+          features: [],
+          dependencies: [],
+          repositoryUrl: '',
+          demoUrl: '',
+          docsUrl: '',
+          publishedAt: null,
+          viewCount: 0,
+          likedBy: [],
+        },
       }),
     },
     communityComments: {
