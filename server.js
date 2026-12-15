@@ -1,3 +1,9 @@
+// Node 18 (the version this app pins) has no global Web Crypto; the MCP
+// server library calls crypto.randomUUID(). Newer Node versions already have it.
+if (!globalThis.crypto) {
+  globalThis.crypto = require('node:crypto').webcrypto;
+}
+
 const express = require('express');
 const http = require('http');
 const path = require('path');
