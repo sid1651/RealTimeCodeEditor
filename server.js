@@ -430,6 +430,29 @@ function setupNamespace(namespace) {
       }
     });
 
+    // File actions by people in the room (creating, created, renamed, deleted,
+    // imported), shown to the others as a short notice. The name comes from
+    // the server's own record of who joined, not from the sender.
+    socket.on('peer-activity', ({ roomId, action, path, kind, toPath } = {}) => {
+      const info = userSocketMap[socket.id];
+      if (!info || typeof roomId !== 'string' || !socket.rooms.has(roomId)) {
+        return;
+      }
+      const allowed = ['creating', 'stopped', 'created', 'renamed', 'deleted', 'imported'];
+      if (!allowed.includes(action)) {
+        return;
+      }
+      const clip = (value) => (typeof value === 'string' ? value.slice(0, 300) : undefined);
+      socket.in(roomId).emit('peer-activity', {
+        socketId: socket.id,
+        username: info.username,
+        action,
+        path: clip(path),
+        toPath: clip(toPath),
+        kind: kind === 'folder' ? 'folder' : 'file',
+      });
+    });
+
     socket.on('code-output', ({ roomId, ...payload }) => {
       socket.in(roomId).emit('code-output', payload);
     });

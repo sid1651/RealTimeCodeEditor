@@ -103,6 +103,7 @@ const ProjectFileTree = ({
   onRenamePath,
   onDeletePath,
   onImportFileList,
+  onEditingChange,
   embedded = false,
 }) => {
   const tree = useMemo(() => buildFileTree(files), [files]);
@@ -110,6 +111,13 @@ const ProjectFileTree = ({
   // { type: 'new-file' | 'new-folder' | 'rename', parent, path, name }
   const [editing, setEditing] = useState(null);
   const folderInputRef = useRef(null);
+
+  // Lets the room tell peers that someone is naming a new file or folder.
+  const onEditingChangeRef = useRef(onEditingChange);
+  onEditingChangeRef.current = onEditingChange;
+  useEffect(() => {
+    onEditingChangeRef.current?.(editing);
+  }, [editing]);
 
   // Make sure the folders holding the open file are expanded.
   useEffect(() => {

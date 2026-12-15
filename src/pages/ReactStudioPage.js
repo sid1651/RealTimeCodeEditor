@@ -9,6 +9,7 @@ import RoomCodeLoader from '../components/RoomCodeLoader';
 import RoomWaitingScreen from '../components/RoomWaitingScreen';
 import PreviewPanelHeader from '../components/PreviewPanelHeader';
 import { listenForAgentActivity } from '../utils/agentActivity';
+import { emitPeerActivity, listenForPeerActivity } from '../utils/peerActivity';
 import { initSocketJS, initSocketCSS } from '../socket';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
@@ -500,6 +501,12 @@ const ReactStudioPage = () => {
   const [files, setFiles] = useState(() => readCachedProject(roomId));
   const filesRef = useRef(files);
   const [activePath, setActivePath] = useState(() => findDefaultOpenFile(filesRef.current));
+  // The open file now and just before, so a rename by a peer can keep the
+  // same file open even if the project update arrives first.
+  const openPathsRef = useRef({ current: null, previous: null });
+  useEffect(() => {
+    openPathsRef.current = { current: activePath, previous: openPathsRef.current.current };
+  }, [activePath]);
   const [isDraggingProject, setIsDraggingProject] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [clients, setClients] = useState([]);
@@ -565,6 +572,21 @@ const ReactStudioPage = () => {
   const commitProjectChange = (nextFiles) => {
     applyProjectFiles(nextFiles);
     broadcastProject(nextFiles);
+  };
+
+  const tellPeers = (activity) => emitPeerActivity(socketReactRef.current, roomId, activity);
+
+  // While someone types a new file or folder name, the others see a notice.
+  const peerEditingRef = useRef(false);
+  const handleTreeEditing = (editing) => {
+    const isCreating = editing && (editing.type === 'new-file' || editing.type === 'new-folder');
+    if (isCreating) {
+      peerEditingRef.current = true;
+      tellPeers({ action: 'creating', kind: editing.type === 'new-folder' ? 'folder' : 'file', path: editing.parent || '' });
+    } else if (peerEditingRef.current) {
+      peerEditingRef.current = false;
+      tellPeers({ action: 'stopped' });
+    }
   };
 
   useEffect(() => {
@@ -820,7 +842,25 @@ const ReactStudioPage = () => {
 
         socketReactRef.current.on(ACTIONS.SYNC_CODE, handleIncomingProjectCode);
         socketReactRef.current.on(ACTIONS.CODE_CHANGE, handleIncomingProjectCode);
-        listenForAgentActivity(socketReactRef.current);
+        listenForAgentActivity(socketReactRef.current, {
+          onOpenFile: setActivePath,
+          fileExists: (path) => filesRef.current[path] !== undefined,
+        });
+        listenForPeerActivity(socketReactRef.current, {
+          onOpenFile: setActivePath,
+          fileExists: (path) => filesRef.current[path] !== undefined,
+          onRenamed: (fromPath, toPath) => {
+            const { current, previous } = openPathsRef.current;
+            const follow = (open) => {
+              if (!open) return null;
+              if (open === fromPath) return toPath;
+              if (open.startsWith(`${fromPath}/`)) return `${toPath}/${open.slice(fromPath.length + 1)}`;
+              return null;
+            };
+            const next = follow(current) || follow(previous);
+            if (next && filesRef.current[next] !== undefined) setActivePath(next);
+          },
+        });
       } catch (err) {
         console.error('Failed to init sockets', err);
         toast.error('Failed to connect to collaboration servers.');
@@ -901,6 +941,7 @@ const ReactStudioPage = () => {
     const next = { ...filesRef.current, [path]: '' };
     delete next[`${getParentPath(path)}/`];
     commitProjectChange(next);
+    tellPeers({ action: 'created', kind: 'file', path });
     setActivePath(path);
   };
 
@@ -912,6 +953,7 @@ const ReactStudioPage = () => {
     const next = { ...filesRef.current, [`${path}/`]: '' };
     delete next[`${getParentPath(path)}/`];
     commitProjectChange(next);
+    tellPeers({ action: 'created', kind: 'folder', path });
   };
 
   const renamePath = (fromPath, toPath) => {
@@ -927,6 +969,7 @@ const ReactStudioPage = () => {
       ? renamePathInFiles(renamePathInFiles(filesRef.current, `${fromPath}/`, `${toPath}/`), fromPath, toPath)
       : renamePathInFiles(filesRef.current, fromPath, toPath);
     commitProjectChange(next);
+    tellPeers({ action: 'renamed', kind: isFolder ? 'folder' : 'file', path: fromPath, toPath });
 
     if (activePath === fromPath) {
       setActivePath(toPath);
@@ -942,6 +985,7 @@ const ReactStudioPage = () => {
       return;
     }
     commitProjectChange(deletePathFromFiles(filesRef.current, path));
+    tellPeers({ action: 'deleted', kind: isFolder ? 'folder' : 'file', path });
   };
 
   const importProject = async (readProject) => {
@@ -973,6 +1017,7 @@ const ReactStudioPage = () => {
       }
 
       commitProjectChange(result.files);
+      tellPeers({ action: 'imported', path: `${fileCount} files` });
       setActivePath(findDefaultOpenFile(result.files));
       toast.success(describeImport(result), { duration: 6000 });
     } catch (error) {
@@ -1209,6 +1254,7 @@ const ReactStudioPage = () => {
             onRenamePath={renamePath}
             onDeletePath={deletePath}
             onImportFileList={(fileList) => importProject(() => readFileListProject(fileList))}
+            onEditingChange={handleTreeEditing}
           />
         )}
         isCollapsed={isCollapsed}

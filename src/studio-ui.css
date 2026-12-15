@@ -2519,3 +2519,17 @@ select {
 .agentNone { font-size: 13px; color: var(--app-text-secondary); line-height: 1.5; }
 .agentNone strong { color: var(--app-text); }
 .agentNone a { color: var(--app-accent-text); font-weight: 600; }
+
+/* Notices about what peers do to files (src/utils/peerActivity.js) */
+.peerToast { display: inline-flex; align-items: center; gap: 10px; }
+.peerToast code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+.peerToastButton {
+  border: 1px solid var(--border, rgba(127,127,127,.3));
+  background: transparent;
+  color: inherit;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.peerToastButton:hover { background: var(--hover, rgba(127,127,127,.12)); }
