@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Check, Loader2, Send, Sparkles, StopCircle, Terminal, X } from '../icons';
 import { cancelRoomTask, getRoomAgents, startRoomTask } from '../utils/agentsApi';
+import MessageResponse from './ai-elements/MessageResponse';
 
 const TOOL = {
   claude: { label: 'Claude Code', Icon: Sparkles, hue: 'orange' },
@@ -88,7 +89,7 @@ const TaskCard = ({ task, onStop }) => {
           </div>
         ) : null}
 
-        {lastMessage ? <p className="agentTaskReply">{lastMessage}</p> : null}
+        {lastMessage ? <div className="agentTaskReply"><MessageResponse>{lastMessage}</MessageResponse></div> : null}
         {task.status === 'queued' ? <p className="agentTaskHint">Waiting for {task.hostname}. It runs one task at a time.</p> : null}
         {task.error ? <p className="agentTaskError">{task.error}</p> : null}
       </div>
