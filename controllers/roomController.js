@@ -890,6 +890,8 @@ const remixCommunityProject = async (req, res) => {
       cInput: sourceRoom.code?.cInput || '',
       cpp: sourceRoom.code?.cpp || '',
       cppInput: sourceRoom.code?.cppInput || '',
+      projectFiles: sourceRoom.code?.projectFiles || '',
+      projectEntry: sourceRoom.code?.projectEntry || '',
     };
 
     const remixedRoom = await Room.create({
@@ -1105,6 +1107,8 @@ const createRoomSnapshot = async (req, res) => {
       cInput: code.cInput || '',
       cpp: code.cpp || '',
       cppInput: code.cppInput || '',
+      projectFiles: typeof code.projectFiles === 'string' ? code.projectFiles : '',
+      projectEntry: typeof code.projectEntry === 'string' ? code.projectEntry : '',
     };
 
     const latestSnapshot = room.snapshots[room.snapshots.length - 1];

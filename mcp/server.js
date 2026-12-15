@@ -10,7 +10,7 @@ const { ToolError } = require('./roomService');
 const INSTRUCTIONS = `Kódikos is a real-time collaborative code editor. Each room is a project:
 - React Studio rooms ("react") are multi-file React projects (src/App.jsx, src/main.jsx, package.json…). The live preview bundles them in the browser; npm imports resolve from esm.sh using versions in package.json, so add dependencies there. There is no terminal or npm install.
 - Web rooms ("vanilla") have exactly index.html, style.css and script.js.
-- Python / C / C++ rooms have main.py / main.c / main.cpp plus input.txt for stdin.
+- Python / C / C++ rooms are multi-file projects like React Studio: create, rename and delete any file or folder. One file is the entry point that runs (main.py / main.c / main.cpp unless the room picked another; get_room shows it). Python imports between files and reads data files by relative path; C/C++ compiles every other source file without its own main() together with the entry.
 Every write is saved and appears instantly in the editors of anyone who has the room open.
 
 Work like this:
@@ -210,15 +210,16 @@ const createMcpServer = ({ rooms, getTemplateCode, appUrl }) => {
     'run_code',
     {
       title: 'Run code',
-      description: 'Run a Python, C or C++ room\'s program (stdin from input.txt unless stdin is given) and return stdout, stderr and exit code. In web rooms this runs script.js in Node.js. The output also appears in the room.',
+      description: 'Run a Python, C or C++ room\'s project from its entry file (or another file given as entry, for this run only) with the room\'s stdin unless stdin is given, and return stdout, stderr and exit code. In web rooms this runs script.js in Node.js. The output also appears in the room.',
       inputSchema: {
         roomId: z.string(),
         stdin: z.string().max(20000).optional(),
+        entry: z.string().max(300).optional().describe('File to run instead of the room\'s entry, e.g. "tests/test_math.py".'),
       },
     },
-    withErrors(async ({ roomId, stdin }, extra) => {
+    withErrors(async ({ roomId, stdin, entry }, extra) => {
       requireScope(extra, 'rooms:write');
-      return json(await rooms.runCode({ ...who(extra), roomId, stdin }));
+      return json(await rooms.runCode({ ...who(extra), roomId, stdin, entry }));
     })
   );
 

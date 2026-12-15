@@ -22,6 +22,7 @@ import {
   FolderUp,
   Image as ImageIcon,
   Pencil,
+  Play,
   Trash2,
 } from '../icons';
 import { buildFileTree, getExtension, getParentPath, isValidName } from '../utils/reactProject';
@@ -105,6 +106,12 @@ const ProjectFileTree = ({
   onImportFileList,
   onEditingChange,
   embedded = false,
+  // Python / C / C++ rooms: the file that runs, and how to pick another.
+  entryPath = null,
+  canBeEntry = null,
+  onSetEntry = null,
+  importLabel = 'Import a React project folder',
+  hint = null,
 }) => {
   const tree = useMemo(() => buildFileTree(files), [files]);
   const [collapsed, setCollapsed] = useState(() => new Set());
@@ -235,9 +242,19 @@ const ProjectFileTree = ({
               </span>
               <Icon size={16} className={`projectTreeIcon ${isFolder ? 'projectTreeIcon--folder' : `projectTreeIcon--${visual.tone}`}`} />
               <span className="projectTreeName">{node.name}</span>
+              {!isFolder && node.path === entryPath && (
+                <span className="projectTreeEntryBadge" title="Entry point: this file runs">
+                  <Play size={10} /> entry
+                </span>
+              )}
 
               {!readOnly && (
                 <span className="projectTreeActions" onClick={(event) => event.stopPropagation()}>
+                  {!isFolder && onSetEntry && node.path !== entryPath && canBeEntry?.(node.path) && (
+                    <button type="button" title="Run from this file (make it the entry point)" onClick={() => onSetEntry(node.path)}>
+                      <Play size={13} />
+                    </button>
+                  )}
                   {isFolder && (
                     <>
                       <button type="button" title="New file" onClick={() => startCreate('new-file', node.path)}>
@@ -276,7 +293,7 @@ const ProjectFileTree = ({
             <button type="button" title="New folder" onClick={() => startCreate('new-folder')}>
               <FolderPlus size={15} />
             </button>
-            <button type="button" title="Import a React project folder" onClick={() => folderInputRef.current?.click()}>
+            <button type="button" title={importLabel} onClick={() => folderInputRef.current?.click()}>
               <FolderUp size={15} />
             </button>
             <input
@@ -305,7 +322,9 @@ const ProjectFileTree = ({
 
       {!readOnly && (
         <div className="projectTreeHint">
-          Drop a React project folder anywhere here. <strong>node_modules</strong>, build output and <strong>.env</strong> files are left out.
+          {hint || (
+            <>Drop a React project folder anywhere here. <strong>node_modules</strong>, build output and <strong>.env</strong> files are left out.</>
+          )}
         </div>
       )}
     </section>

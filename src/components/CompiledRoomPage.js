@@ -13,6 +13,7 @@ import {
 } from '../icons';
 import ACTIONS from '../Actions';
 import Chat from './Chat';
+import ProjectFileTree from './ProjectFileTree';
 import CollaborativeCodeEditor from './CollaborativeCodeEditor';
 import EditorSidebar from './EditorSidebar';
 import EditorTopbar from './EditorTopbar';
@@ -21,6 +22,30 @@ import LiveMousePointers from './LiveMousePointers';
 import RoomCodeLoader from './RoomCodeLoader';
 import RoomWaitingScreen from './RoomWaitingScreen';
 import { listenForAgentActivity } from '../utils/agentActivity';
+import { emitPeerActivity, listenForPeerActivity } from '../utils/peerActivity';
+import {
+  deletePathFromFiles,
+  describeImport,
+  getParentPath,
+  hasProjectFiles,
+  isDataUrl,
+  isFolderKey,
+  languageForPath,
+  parseProjectFiles,
+  pathExists,
+  readFileListProject,
+  renamePathInFiles,
+  serializeProjectFiles,
+} from '../utils/reactProject';
+import {
+  COMPILED_PROJECTS,
+  canRunFile,
+  defaultOpenFile,
+  pickEntry,
+  projectFromRoomCode,
+  projectToRoomCode,
+  runnableFiles,
+} from '../utils/compiledProject';
 import { watchRoomConnection } from '../utils/roomConnection';
 import { useAuth } from '../context/AuthContext';
 import { initSocketJS } from '../socket';
@@ -29,6 +54,12 @@ import { getRoomRoute } from '../utils/roomLanguage';
 import { checkoutRoomSnapshot, createRoomSnapshot, getRoomSnapshots } from '../utils/snapshotApi';
 import { getRoomById, inviteUserToRoom, updateRoom } from '../utils/roomApi';
 import { getRoomParticipantId } from '../utils/roomParticipant';
+
+// Live edits use the same messages as React Studio: the whole file map for
+// structure changes, one file for typing, plus the entry file that runs.
+const PROJECT_EDITOR_TYPE = 'react-files';
+const FILE_EDITOR_PREFIX = 'react-file:';
+const ENTRY_EDITOR_TYPE = 'project-entry';
 
 const ROOM_CONFIG = {
   python: {
@@ -44,7 +75,7 @@ const ROOM_CONFIG = {
     defaultInput: '',
     mode: { name: 'python', version: 3 },
     color: '#60a5fa',
-    prompt: '$ python main.py',
+    prompt: (entry) => `$ python ${entry}`,
   },
   c: {
     routeLanguage: 'c',
@@ -59,7 +90,7 @@ const ROOM_CONFIG = {
     defaultInput: '',
     mode: 'text/x-csrc',
     color: '#f59e0b',
-    prompt: '$ gcc main.c && ./a.out',
+    prompt: (entry) => `$ gcc ${entry} && ./a.out`,
   },
   cpp: {
     routeLanguage: 'cpp',
@@ -74,7 +105,7 @@ const ROOM_CONFIG = {
     defaultInput: '',
     mode: 'text/x-c++src',
     color: '#a78bfa',
-    prompt: '$ g++ main.cpp && ./a.out',
+    prompt: (entry) => `$ g++ ${entry} && ./a.out`,
   },
 };
 
@@ -136,8 +167,9 @@ const CompiledRoomPage = ({ language }) => {
 
   const socketRef = useRef(null);
   const roomLoadedRef = useRef(false);
-  const codeRef = useRef({ [config.codeKey]: '', [config.inputKey]: '' });
-  const latestCodeRef = useRef({ [config.codeKey]: '', [config.inputKey]: '' });
+  const project = COMPILED_PROJECTS[language] || COMPILED_PROJECTS.python;
+  const codeRef = useRef({ [config.inputKey]: '' });
+  const latestCodeRef = useRef({ [config.inputKey]: '' });
   const terminalResizeStateRef = useRef({ active: false, startY: 0, startHeight: 260 });
 
   const { roomId } = useParams();
@@ -152,7 +184,15 @@ const CompiledRoomPage = ({ language }) => {
   const userRoleRef = useRef(initialRoleRef.current);
   const isSpectator = userRole === 'spectator';
 
-  const [sourceCode, setSourceCode] = useState(localStorage.getItem(`${config.localCodeKey}_${roomId}`) || config.defaultCode);
+  const [files, setFiles] = useState(() => ({ [project.entry]: config.defaultCode }));
+  const filesRef = useRef(files);
+  const [entry, setEntry] = useState(project.entry);
+  const entryRef = useRef(entry);
+  const [activePath, setActivePath] = useState(project.entry);
+  const openPathsRef = useRef({ current: null, previous: null });
+  const [isImporting, setIsImporting] = useState(false);
+  // The file the last run started from (yours or a collaborator's).
+  const [lastRunEntry, setLastRunEntry] = useState(null);
   const [programInput, setProgramInput] = useState(localStorage.getItem(`${config.localInputKey}_${roomId}`) || config.defaultInput);
   const [clients, setClients] = useState([]);
   const [pendingClients, setPendingClients] = useState([]);
@@ -162,7 +202,6 @@ const CompiledRoomPage = ({ language }) => {
   const [roomLoadError, setRoomLoadError] = useState('');
   const [roomLoadRetryKey, setRoomLoadRetryKey] = useState(0);
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [collapseEditor, setCollapseEditor] = useState({ source: false });
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [hasUnreadChatMessage, setHasUnreadChatMessage] = useState(false);
   const [output, setOutput] = useState(`Run ${config.label} to see the output here...`);
@@ -220,26 +259,53 @@ const CompiledRoomPage = ({ language }) => {
     };
   }, []);
 
+  const applyFiles = useCallback((nextFiles) => {
+    filesRef.current = nextFiles;
+    setFiles(nextFiles);
+  }, []);
+
+  const applyEntry = useCallback((nextEntry) => {
+    entryRef.current = nextEntry;
+    setEntry(nextEntry);
+  }, []);
+
   const applyRoomCode = useCallback((nextCode = {}) => {
-    const nextSource = nextCode[config.codeKey] || config.defaultCode;
+    const next = projectFromRoomCode(nextCode, language, config.codeKey, config.defaultCode);
     const nextInput = nextCode[config.inputKey] || config.defaultInput;
 
-    codeRef.current[config.codeKey] = nextSource;
-    codeRef.current[config.inputKey] = nextInput;
-    latestCodeRef.current = {
-      [config.codeKey]: nextSource,
-      [config.inputKey]: nextInput,
-    };
+    applyFiles(next.files);
+    applyEntry(next.entry);
+    setActivePath((current) => (
+      current && next.files[current] !== undefined && !isFolderKey(current)
+        ? current
+        : defaultOpenFile(language, next.files, next.entry)
+    ));
 
-    setSourceCode(nextSource);
+    codeRef.current[config.inputKey] = nextInput;
+    latestCodeRef.current = { [config.inputKey]: nextInput };
     setProgramInput(nextInput);
-  }, [config.codeKey, config.defaultCode, config.defaultInput, config.inputKey]);
+  }, [applyEntry, applyFiles, config.codeKey, config.defaultCode, config.defaultInput, config.inputKey, language]);
+
+  // Keep an open file selected, and a valid entry, as files come and go.
+  useEffect(() => {
+    filesRef.current = files;
+    if (!activePath || files[activePath] === undefined || isFolderKey(activePath)) {
+      setActivePath(defaultOpenFile(language, files, entryRef.current));
+    }
+    const fixed = pickEntry(language, files, entryRef.current);
+    if (fixed !== entryRef.current) {
+      applyEntry(fixed);
+    }
+  }, [activePath, applyEntry, files, language]);
 
   useEffect(() => {
-    localStorage.setItem(`${config.localCodeKey}_${roomId}`, sourceCode);
-    codeRef.current[config.codeKey] = sourceCode;
-    latestCodeRef.current[config.codeKey] = sourceCode;
-  }, [config.codeKey, config.localCodeKey, roomId, sourceCode]);
+    openPathsRef.current = { current: activePath, previous: openPathsRef.current.current };
+  }, [activePath]);
+
+  // A new entry point: the prompt shows the file the next run starts from.
+  useEffect(() => {
+    setLastRunEntry(null);
+  }, [entry]);
 
   useEffect(() => {
     localStorage.setItem(`${config.localInputKey}_${roomId}`, programInput);
@@ -320,7 +386,7 @@ const CompiledRoomPage = ({ language }) => {
         await updateRoom(roomId, {
           lastOpenedAt: new Date().toISOString(),
           code: {
-            [config.codeKey]: sourceCode,
+            ...projectToRoomCode(files, entry, config.codeKey),
             [config.inputKey]: programInput,
           },
         });
@@ -330,7 +396,7 @@ const CompiledRoomPage = ({ language }) => {
     }, 900);
 
     return () => clearTimeout(timeout);
-  }, [config.codeKey, config.inputKey, config.label, programInput, roomId, sourceCode]);
+  }, [config.codeKey, config.inputKey, config.label, entry, files, programInput, roomId]);
 
   useEffect(() => {
     const flushRoomState = async () => {
@@ -342,7 +408,7 @@ const CompiledRoomPage = ({ language }) => {
         await updateRoom(roomId, {
           lastOpenedAt: new Date().toISOString(),
           code: {
-            [config.codeKey]: latestCodeRef.current[config.codeKey],
+            ...projectToRoomCode(filesRef.current, entryRef.current, config.codeKey),
             [config.inputKey]: latestCodeRef.current[config.inputKey],
           },
         });
@@ -427,10 +493,16 @@ const CompiledRoomPage = ({ language }) => {
             return;
           }
           socketRef.current.emit(ACTIONS.SYNC_CODE, {
-            code: codeRef.current[config.codeKey],
+            code: serializeProjectFiles(filesRef.current),
             socketId,
             participantId,
-            editorType: config.codeKey,
+            editorType: PROJECT_EDITOR_TYPE,
+          });
+          socketRef.current.emit(ACTIONS.SYNC_CODE, {
+            code: entryRef.current,
+            socketId,
+            participantId,
+            editorType: ENTRY_EDITOR_TYPE,
           });
           socketRef.current.emit(ACTIONS.SYNC_CODE, {
             code: codeRef.current[config.inputKey],
@@ -463,33 +535,82 @@ const CompiledRoomPage = ({ language }) => {
           toast.success(`${changedUsername} is now an ${role}.`);
         });
 
-        socketRef.current.on(ACTIONS.SYNC_CODE, (payload) => {
-          if (payload?.editorType === config.codeKey && typeof payload?.code === 'string') {
-            codeRef.current[config.codeKey] = payload.code;
-            setSourceCode(payload.code);
+        const handleIncomingCode = (payload) => {
+          const editorType = payload?.editorType || '';
+          if (typeof payload?.code !== 'string') {
+            return;
           }
 
-          if (payload?.editorType === config.inputKey && typeof payload?.code === 'string') {
+          if (editorType === PROJECT_EDITOR_TYPE) {
+            const incoming = parseProjectFiles(payload.code);
+            if (incoming) {
+              applyFiles(incoming);
+            }
+            return;
+          }
+
+          if (editorType === ENTRY_EDITOR_TYPE) {
+            if (payload.code !== entryRef.current) {
+              applyEntry(payload.code);
+              if (payload.code) {
+                toast(`${payload.code} is now the entry point.`, { icon: '▶' });
+              }
+            }
+            return;
+          }
+
+          if (editorType.startsWith(FILE_EDITOR_PREFIX)) {
+            const path = editorType.slice(FILE_EDITOR_PREFIX.length);
+            if (filesRef.current[path] !== payload.code) {
+              applyFiles({ ...filesRef.current, [path]: payload.code });
+            }
+            return;
+          }
+
+          // A page from before multi-file projects edits its single file.
+          if (editorType === config.codeKey) {
+            const target = entryRef.current || project.entry;
+            if (filesRef.current[target] !== payload.code) {
+              applyFiles({ ...filesRef.current, [target]: payload.code });
+            }
+            return;
+          }
+
+          if (editorType === config.inputKey) {
             codeRef.current[config.inputKey] = payload.code;
             setProgramInput(payload.code);
           }
+        };
+
+        socketRef.current.on(ACTIONS.SYNC_CODE, handleIncomingCode);
+        socketRef.current.on(ACTIONS.CODE_CHANGE, handleIncomingCode);
+
+        listenForPeerActivity(socketRef.current, {
+          onOpenFile: setActivePath,
+          fileExists: (path) => filesRef.current[path] !== undefined,
+          onRenamed: (fromPath, toPath) => {
+            const { current, previous } = openPathsRef.current;
+            const follow = (open) => {
+              if (!open) return null;
+              if (open === fromPath) return toPath;
+              if (open.startsWith(`${fromPath}/`)) return `${toPath}/${open.slice(fromPath.length + 1)}`;
+              return null;
+            };
+            const next = follow(current) || follow(previous);
+            if (next && filesRef.current[next] !== undefined) setActivePath(next);
+          },
         });
 
-        socketRef.current.on(ACTIONS.CODE_CHANGE, (payload) => {
-          if (payload?.editorType === config.codeKey && typeof payload?.code === 'string') {
-            setSourceCode(payload.code);
-          }
-
-          if (payload?.editorType === config.inputKey && typeof payload?.code === 'string') {
-            setProgramInput(payload.code);
-          }
+        listenForAgentActivity(socketRef.current, {
+          onOpenFile: setActivePath,
+          fileExists: (path) => filesRef.current[path] !== undefined,
         });
-
-        listenForAgentActivity(socketRef.current);
         socketRef.current.on('code-output', ({ output: remoteOutput, username: remoteUsername, metadata }) => {
           const remoteText = remoteOutput || 'Execution finished with no output.';
-          setOutput(`${remoteUsername || 'A collaborator'} ran ${config.label}:\n\n${remoteText}`);
+          const ranEntry = metadata?.entry ? ` ${metadata.entry}` : ` ${config.label}`;
+          setOutput(`${remoteUsername || 'A collaborator'} ran${ranEntry}:\n\n${remoteText}`);
           setRunMeta(metadata || null);
+          setLastRunEntry(metadata?.entry || null);
         });
       } catch (error) {
         if (!cancelled) {
@@ -509,7 +630,7 @@ const CompiledRoomPage = ({ language }) => {
       socketRef.current?.disconnect();
       socketRef.current = null;
     };
-  }, [config.codeKey, config.inputKey, config.label, isRoomLoading, navigate, roomId, user?.id, username]);
+  }, [applyEntry, applyFiles, config.codeKey, config.inputKey, config.label, isRoomLoading, navigate, project.entry, roomId, user?.id, username]);
 
   const isLeader = clients.some((client) => client.participantId === participantIdRef.current && client.isLeader);
 
@@ -542,21 +663,30 @@ const CompiledRoomPage = ({ language }) => {
       return;
     }
 
-    if (!sourceCode.trim()) {
+    const runEntry = entryRef.current;
+    if (!runEntry) {
       setRunMeta(null);
-      setOutput(`No ${config.label} code to execute.`);
+      setOutput(language === 'python'
+        ? 'Add a .py file to run.'
+        : `Add a ${language === 'c' ? '.c' : '.cpp'} file with a main() function to run.`);
+      return;
+    }
+    if (!filesRef.current[runEntry]?.trim()) {
+      setRunMeta(null);
+      setOutput(`${runEntry} is empty.`);
       return;
     }
 
     setIsRunning(true);
     setRunMeta(null);
-    setOutput(`Running ${config.label}...`);
+    setOutput(`Running ${runEntry}...`);
 
     try {
       const result = await executeCode({
         language,
         compiler: config.compiler,
-        code: sourceCode,
+        files: filesRef.current,
+        entry: runEntry,
         input: programInput,
       });
 
@@ -568,9 +698,11 @@ const CompiledRoomPage = ({ language }) => {
         total: result.total || '',
         memory: result.memory || '',
         input: programInput,
+        entry: result.entry || runEntry,
       };
 
       setOutput(formatted);
+      setLastRunEntry(metadata.entry);
       setRunMeta(metadata);
 
       socketRef.current?.emit('code-output', {
@@ -614,7 +746,7 @@ const CompiledRoomPage = ({ language }) => {
         message: nextMessage,
         authorName: username,
         code: {
-          [config.codeKey]: latestCodeRef.current[config.codeKey],
+          ...projectToRoomCode(filesRef.current, entryRef.current, config.codeKey),
           [config.inputKey]: latestCodeRef.current[config.inputKey],
         },
       });
@@ -640,8 +772,13 @@ const CompiledRoomPage = ({ language }) => {
 
       socketRef.current?.emit(ACTIONS.CODE_CHANGE, {
         roomId,
-        code: nextCode[config.codeKey] || '',
-        editorType: config.codeKey,
+        code: serializeProjectFiles(filesRef.current),
+        editorType: PROJECT_EDITOR_TYPE,
+      });
+      socketRef.current?.emit(ACTIONS.CODE_CHANGE, {
+        roomId,
+        code: entryRef.current,
+        editorType: ENTRY_EDITOR_TYPE,
       });
       socketRef.current?.emit(ACTIONS.CODE_CHANGE, {
         roomId,
@@ -654,6 +791,161 @@ const CompiledRoomPage = ({ language }) => {
       toast.error(error.response?.data?.message || 'Unable to checkout snapshot.');
     } finally {
       setIsCheckingOutSnapshot(false);
+    }
+  };
+
+  // ---------- files ----------
+  const broadcastProject = (nextFiles) => {
+    socketRef.current?.emit(ACTIONS.CODE_CHANGE, {
+      roomId,
+      code: serializeProjectFiles(nextFiles),
+      editorType: PROJECT_EDITOR_TYPE,
+    });
+  };
+
+  const commitProjectChange = (nextFiles) => {
+    applyFiles(nextFiles);
+    broadcastProject(nextFiles);
+  };
+
+  const tellPeers = (activity) => emitPeerActivity(socketRef.current, roomId, activity);
+
+  // While someone types a new file or folder name, the others see a notice.
+  const peerEditingRef = useRef(false);
+  const handleTreeEditing = (editing) => {
+    const isCreating = editing && (editing.type === 'new-file' || editing.type === 'new-folder');
+    if (isCreating) {
+      peerEditingRef.current = true;
+      tellPeers({ action: 'creating', kind: editing.type === 'new-folder' ? 'folder' : 'file', path: editing.parent || '' });
+    } else if (peerEditingRef.current) {
+      peerEditingRef.current = false;
+      tellPeers({ action: 'stopped' });
+    }
+  };
+
+  const chooseEntry = (path) => {
+    if (isSpectator || !path || path === entryRef.current) {
+      return;
+    }
+    applyEntry(path);
+    socketRef.current?.emit(ACTIONS.CODE_CHANGE, { roomId, code: path, editorType: ENTRY_EDITOR_TYPE });
+    toast.success(`${path} is now the entry point.`);
+  };
+
+  const updateActiveFile = (path, content) => {
+    if (filesRef.current[path] === content) {
+      return;
+    }
+    applyFiles({ ...filesRef.current, [path]: content });
+  };
+
+  const createFile = (path) => {
+    if (pathExists(filesRef.current, path)) {
+      toast.error(`${path} already exists.`);
+      return;
+    }
+    const next = { ...filesRef.current, [path]: '' };
+    delete next[`${getParentPath(path)}/`];
+    commitProjectChange(next);
+    tellPeers({ action: 'created', kind: 'file', path });
+    setActivePath(path);
+  };
+
+  const createFolder = (path) => {
+    if (pathExists(filesRef.current, path)) {
+      toast.error(`${path} already exists.`);
+      return;
+    }
+    const next = { ...filesRef.current, [`${path}/`]: '' };
+    delete next[`${getParentPath(path)}/`];
+    commitProjectChange(next);
+    tellPeers({ action: 'created', kind: 'folder', path });
+  };
+
+  const renamePath = (fromPath, toPath) => {
+    if (fromPath === toPath) {
+      return;
+    }
+    if (pathExists(filesRef.current, toPath)) {
+      toast.error(`${toPath} already exists.`);
+      return;
+    }
+    const isFolder = filesRef.current[fromPath] === undefined;
+    const next = isFolder && filesRef.current[`${fromPath}/`] !== undefined
+      ? renamePathInFiles(renamePathInFiles(filesRef.current, `${fromPath}/`, `${toPath}/`), fromPath, toPath)
+      : renamePathInFiles(filesRef.current, fromPath, toPath);
+
+    // The entry point follows its file (or the folder it is in).
+    const currentEntry = entryRef.current;
+    let movedEntry = null;
+    if (currentEntry === fromPath) movedEntry = toPath;
+    else if (currentEntry?.startsWith(`${fromPath}/`)) movedEntry = `${toPath}/${currentEntry.slice(fromPath.length + 1)}`;
+
+    commitProjectChange(next);
+    if (movedEntry && canRunFile(language, movedEntry)) {
+      applyEntry(movedEntry);
+      socketRef.current?.emit(ACTIONS.CODE_CHANGE, { roomId, code: movedEntry, editorType: ENTRY_EDITOR_TYPE });
+    }
+    tellPeers({ action: 'renamed', kind: isFolder ? 'folder' : 'file', path: fromPath, toPath });
+
+    if (activePath === fromPath) {
+      setActivePath(toPath);
+    } else if (activePath?.startsWith(`${fromPath}/`)) {
+      setActivePath(`${toPath}/${activePath.slice(fromPath.length + 1)}`);
+    }
+  };
+
+  const deletePath = (path, isFolder) => {
+    const label = isFolder ? `the folder "${path}" and everything in it` : `"${path}"`;
+    // eslint-disable-next-line no-alert
+    if (!window.confirm(`Delete ${label}?`)) {
+      return;
+    }
+    commitProjectChange(deletePathFromFiles(filesRef.current, path));
+    tellPeers({ action: 'deleted', kind: isFolder ? 'folder' : 'file', path });
+  };
+
+  const importProject = async (fileList) => {
+    if (isSpectator) {
+      toast.error('Spectators cannot import projects.');
+      return;
+    }
+
+    setIsImporting(true);
+    const loadingToast = toast.loading('Reading project files...');
+
+    try {
+      const result = await readFileListProject(fileList);
+      toast.dismiss(loadingToast);
+
+      if (!hasProjectFiles(result.files)) {
+        toast.error('No source files found. Build output, virtual environments and .env files are skipped.');
+        return;
+      }
+
+      const fileCount = Object.keys(result.files).length;
+      // eslint-disable-next-line no-alert
+      if (hasProjectFiles(filesRef.current) && !window.confirm(`Replace the current project with ${fileCount} imported files?`)) {
+        return;
+      }
+
+      const nextEntry = pickEntry(language, result.files, '');
+      commitProjectChange(result.files);
+      if (nextEntry) {
+        applyEntry(nextEntry);
+        socketRef.current?.emit(ACTIONS.CODE_CHANGE, { roomId, code: nextEntry, editorType: ENTRY_EDITOR_TYPE });
+      } else {
+        toast(`No ${language === 'python' ? '.py' : 'source'} file to run was found.`, { icon: '⚠️' });
+      }
+      tellPeers({ action: 'imported', path: `${fileCount} files` });
+      setActivePath(defaultOpenFile(language, result.files, nextEntry));
+      toast.success(describeImport(result), { duration: 6000 });
+    } catch (error) {
+      toast.dismiss(loadingToast);
+      console.error('Project import failed', error);
+      toast.error('Could not read that folder.');
+    } finally {
+      setIsImporting(false);
     }
   };
 
@@ -787,13 +1079,39 @@ const CompiledRoomPage = ({ language }) => {
     );
   }
 
-  const visibleEditors = Object.values(collapseEditor).filter((collapsed) => !collapsed).length;
-  const editorHeight = visibleEditors > 0 ? `${100 / visibleEditors}%` : '0';
+  const activeContent = activePath ? files[activePath] : undefined;
+  const activeIsAsset = isDataUrl(activeContent);
+  const entryOptions = runnableFiles(language, files, entry);
 
   return (
     <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''}`}>
       <EditorSidebar
         roomLabel={`${config.label} room`}
+        filesPanel={(
+          <ProjectFileTree
+            embedded
+            files={files}
+            activePath={activePath}
+            readOnly={isSpectator || isImporting}
+            onOpenFile={setActivePath}
+            onCreateFile={createFile}
+            onCreateFolder={createFolder}
+            onRenamePath={renamePath}
+            onDeletePath={deletePath}
+            onImportFileList={importProject}
+            onEditingChange={handleTreeEditing}
+            entryPath={entry}
+            canBeEntry={(path) => canRunFile(language, path, files[path])}
+            onSetEntry={chooseEntry}
+            importLabel={`Import a ${config.label} project folder`}
+            hint={(
+              <>
+                The <strong>entry</strong> file runs; the others are {language === 'python' ? 'importable modules and data files' : 'compiled in with it'}.
+                Use ▶ on a file to run it instead.
+              </>
+            )}
+          />
+        )}
         isCollapsed={isCollapsed}
         onToggleCollapsed={() => setIsCollapsed((current) => !current)}
         roomId={roomId}
@@ -826,31 +1144,40 @@ const CompiledRoomPage = ({ language }) => {
         <div className="editorWrap compiledEditorWrap">
           <div className="compiledEditorMain">
             <div className="editorholder">
-              {!collapseEditor.source ? (
-                <div style={{ height: editorHeight }} className="editorContainer">
-                  <div className="editorHeader">
-                    <span className="editorHeaderTitle"><Code2 size={16} color={config.color} /> {config.label}</span>
-                    <button className="collapse-editor-btn" onClick={() => setCollapseEditor((current) => ({ ...current, source: true }))}><ChevronUp size={18} /></button>
-                  </div>
-                  {socketsReady ? (
-                    <CollaborativeCodeEditor
-                      socketRef={socketRef}
-                      roomId={roomId}
-                      username={username}
-                      value={sourceCode}
-                      readOnly={isSpectator}
-                      onCodeChange={setSourceCode}
-                      editorType={config.codeKey}
-                      mode={config.mode}
-                      enableCloseTags={false}
-                    />
+              <div className="editorContainer editorContainer--fill">
+                <div className="editorHeader">
+                  <span className="editorHeaderTitle">
+                    <Code2 size={14} color={config.color} />
+                    <span className="projectEditorPath">{activePath || 'No file open'}</span>
+                    {activePath && activePath === entry ? (
+                      <span className="projectTreeEntryBadge" title="This file runs"><Play size={10} /> entry</span>
+                    ) : null}
+                  </span>
+                  {activePath && activePath !== entry && canRunFile(language, activePath, activeContent) && !isSpectator ? (
+                    <button type="button" className="compiledMakeEntryBtn" onClick={() => chooseEntry(activePath)}>
+                      <Play size={12} /> Run from this file
+                    </button>
                   ) : null}
                 </div>
-              ) : (
-                <div className="collapsed-tab" onClick={() => setCollapseEditor((current) => ({ ...current, source: false }))}>
-                  <span className="editorHeaderTitle"><Code2 size={16} color={config.color} /> {config.label}</span> <ChevronDown size={18} />
-                </div>
-              )}
+                {socketsReady && activePath && activeContent !== undefined && (activeIsAsset ? (
+                  <div className="projectAssetPreview">
+                    <img src={activeContent} alt={activePath} />
+                  </div>
+                ) : (
+                  <CollaborativeCodeEditor
+                    key={activePath}
+                    socketRef={socketRef}
+                    roomId={roomId}
+                    username={username}
+                    value={activeContent}
+                    readOnly={isSpectator}
+                    onCodeChange={(code) => updateActiveFile(activePath, code)}
+                    editorType={`${FILE_EDITOR_PREFIX}${activePath}`}
+                    mode={languageForPath(activePath)}
+                    enableCloseTags={false}
+                  />
+                ))}
+              </div>
             </div>
 
             <div
@@ -875,6 +1202,18 @@ const CompiledRoomPage = ({ language }) => {
                   <TerminalSquare size={18} /> {config.label.toLowerCase()} session
                 </div>
                 <div className="pythonTerminalHeaderActions">
+                  <label className="compiledEntryPicker" title="The file that runs">
+                    <span>Entry</span>
+                    <select
+                      value={entry}
+                      onChange={(event) => chooseEntry(event.target.value)}
+                      disabled={isSpectator || !entryOptions.length}
+                    >
+                      {entryOptions.length ? entryOptions.map((path) => (
+                        <option key={path} value={path}>{path}</option>
+                      )) : <option value="">No runnable file</option>}
+                    </select>
+                  </label>
                   <button
                     type="button"
                     className="pythonTerminalCollapseBtn"
@@ -887,7 +1226,7 @@ const CompiledRoomPage = ({ language }) => {
                     onClick={runCode}
                     disabled={isRunning || isSpectator}
                   >
-                    <Play size={14} /> {isSpectator ? 'Read Only' : isRunning ? 'Running...' : `Run ${config.label}`}
+                    <Play size={14} /> {isSpectator ? 'Read Only' : isRunning ? 'Running...' : 'Run'}
                   </button>
                 </div>
               </h3>
@@ -910,7 +1249,7 @@ const CompiledRoomPage = ({ language }) => {
                   </div>
 
                   <div className="pythonTerminalOutput">
-                    <div className="pythonTerminalPrompt">{config.prompt}</div>
+                    <div className="pythonTerminalPrompt">{config.prompt(lastRunEntry || entry || project.entry)}</div>
                     <div className="pythonTerminalContent">
                       {output}
                     </div>

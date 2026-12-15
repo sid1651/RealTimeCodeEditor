@@ -27,6 +27,16 @@ export const IGNORED_DIRECTORIES = new Set([
   '.vscode',
   'coverage',
   'storybook-static',
+  // Python and C/C++ build and environment folders.
+  '__pycache__',
+  '.venv',
+  'venv',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+  '.tox',
+  'cmake-build-debug',
+  'cmake-build-release',
 ]);
 
 const IGNORED_FILES = new Set([
@@ -47,7 +57,12 @@ const TEXT_EXTENSIONS = new Set([
   'json', 'html', 'htm', 'md', 'mdx', 'txt',
   'svg', 'xml', 'yml', 'yaml', 'toml',
   'graphql', 'gql',
+  'py', 'pyi',
+  'c', 'h', 'cpp', 'cc', 'cxx', 'hpp', 'hh', 'hxx', 'inl', 'ipp', 'tpp',
+  'csv', 'tsv', 'ini', 'cfg', 'in', 'dat',
 ]);
+
+const TEXT_FILENAMES = new Set(['Makefile', 'CMakeLists.txt', 'Dockerfile']);
 
 const TEXT_DOTFILES = new Set([
   '.gitignore', '.eslintrc', '.prettierrc', '.babelrc', '.editorconfig', '.nvmrc', '.npmrc', '.browserslistrc',
@@ -88,7 +103,7 @@ export const classifyPath = (path) => {
     return { kind: 'skip', reason: 'secret' };
   }
 
-  if (TEXT_DOTFILES.has(name)) {
+  if (TEXT_DOTFILES.has(name) || TEXT_FILENAMES.has(name)) {
     return { kind: 'text' };
   }
 
@@ -134,6 +149,22 @@ export const languageForPath = (path = '') => {
     case 'yml':
     case 'yaml':
       return 'yaml';
+    case 'py':
+    case 'pyi':
+      return 'python';
+    case 'c':
+    case 'h':
+      return 'c';
+    case 'cpp':
+    case 'cc':
+    case 'cxx':
+    case 'hpp':
+    case 'hh':
+    case 'hxx':
+    case 'inl':
+    case 'ipp':
+    case 'tpp':
+      return 'cpp';
     default:
       return 'plaintext';
   }

@@ -8,8 +8,12 @@ const ACTIONS = require('../src/Actions');
 const previewLogs = require('./previewLogs');
 const { executeCode } = require('../utils/executeCode');
 const {
+  COMPILED_PROJECTS,
   FIXED_LAYOUTS,
   PROJECT_LIMITS,
+  isCompiledRoom,
+  projectField,
+  roomEntry,
   byteLength,
   checkProjectLimits,
   isDataUrl,
@@ -23,6 +27,8 @@ const {
 
 const PROJECT_EDITOR_TYPE = 'react-files';
 const FILE_EDITOR_PREFIX = 'react-file:';
+const ENTRY_EDITOR_TYPE = 'project-entry';
+const LANGUAGE_LABEL = { python: 'Python', c: 'C', cpp: 'C++' };
 
 class ToolError extends Error {}
 
@@ -81,10 +87,24 @@ const createRoomService = ({ io }) => {
     io.of('/js').to(room.roomId).emit(ACTIONS.CODE_CHANGE, { code: JSON.stringify(files), editorType: PROJECT_EDITOR_TYPE });
   };
 
-  const saveProject = async (room, files) => {
+  // entry: the new file to run in a Python / C / C++ room (after a rename or
+  // delete); left out, the current one is kept if it still exists.
+  const saveProject = async (room, files, { entry } = {}) => {
     const limitError = checkProjectLimits(files);
     if (limitError) throw new ToolError(limitError);
-    room.code.reactFiles = JSON.stringify(files);
+    room.code[projectField(room)] = JSON.stringify(files);
+    if (isCompiledRoom(room)) {
+      const { legacyField } = COMPILED_PROJECTS[room.language];
+      const wanted = entry !== undefined ? entry : room.code.projectEntry;
+      const before = room.code.projectEntry || '';
+      room.code.projectEntry = wanted && typeof files[wanted] === 'string' ? wanted : '';
+      // Older pages and previews read code.<lang>: keep the entry file there.
+      const running = roomEntry(room, files);
+      room.code[legacyField] = running ? files[running] : '';
+      if (room.code.projectEntry !== before) {
+        io.of('/js').to(room.roomId).emit(ACTIONS.CODE_CHANGE, { code: room.code.projectEntry, editorType: ENTRY_EDITOR_TYPE });
+      }
+    }
     room.markModified('code');
     room.editCount = (room.editCount || 0) + 1;
     await room.save();
@@ -117,11 +137,21 @@ const createRoomService = ({ io }) => {
           ? { path, type: 'folder' }
           : { path, type: isDataUrl(files[path]) ? 'asset' : 'file', bytes: byteLength(files[path]) }
       ));
+      const compiled = isCompiledRoom(room);
+      let editableStructure = 'Fixed files: only the paths listed can be written.';
+      if (compiled) {
+        editableStructure = `${LANGUAGE_LABEL[room.language]} project: any path can be created, renamed or deleted. `
+          + `run_code runs the entry file (${roomEntry(room, files) || 'none yet'}) with the other files alongside: `
+          + (room.language === 'python'
+            ? 'imports between files and reading data files by relative path work.'
+            : 'every other source file without its own main() is compiled in, and "..." includes resolve from the including file, the project root, include/ or src/.');
+      } else if (isProjectRoom(room)) {
+        editableStructure = 'React Studio project: any path can be created, renamed or deleted. npm packages are loaded from esm.sh using package.json versions.';
+      }
       return {
         ...summarizeRoom(room, userId, appUrl),
-        editableStructure: isProjectRoom(room)
-          ? 'React Studio project: any path can be created, renamed or deleted. npm packages are loaded from esm.sh using package.json versions.'
-          : 'Fixed files: only the paths listed can be written.',
+        editableStructure,
+        ...(compiled ? { entry: roomEntry(room, files) } : {}),
         files: entries,
       };
     },
@@ -253,7 +283,8 @@ const createRoomService = ({ io }) => {
       });
 
       const cleaned = pruneFolderPlaceholders(next);
-      await saveProject(room, cleaned);
+      const movedEntry = renamed.find((item) => item.from === room.code?.projectEntry);
+      await saveProject(room, cleaned, movedEntry ? { entry: movedEntry.to } : {});
       broadcastProject(room, cleaned);
       notify(room, agent, 'renamed', renamed.map((item) => item.to));
       return { renamed };
@@ -329,33 +360,31 @@ const createRoomService = ({ io }) => {
       };
     },
 
-    async runCode({ userId, roomId, stdin, agent }) {
+    async runCode({ userId, roomId, stdin, entry: requestedEntry, agent }) {
       const room = await loadRoom(roomId, userId);
       const { files } = readRoomFiles(room);
       const language = room.language;
-      let source;
+      let request;
       let input = '';
 
-      if (['python', 'c', 'cpp'].includes(language)) {
-        const main = { python: 'main.py', c: 'main.c', cpp: 'main.cpp' }[language];
-        source = files[main];
-        input = typeof stdin === 'string' ? stdin : files['input.txt'] || '';
+      if (isCompiledRoom(room)) {
+        const { inputField } = COMPILED_PROJECTS[language];
+        input = typeof stdin === 'string' ? stdin : room.code?.[inputField] || '';
+        const entry = requestedEntry ? normalizePath(requestedEntry) : roomEntry(room, files);
+        request = { language, files, entry, input };
       } else if (language === 'vanilla') {
-        source = files['script.js'];
+        request = { language: 'javascript', code: files['script.js'] || '', input };
       } else {
         throw new ToolError('React Studio rooms run in the live preview. Use get_preview_logs to see their console output and errors.');
       }
 
-      const { status, body } = await executeCode({
-        language: language === 'vanilla' ? 'javascript' : language,
-        code: source || '',
-        input,
-      });
+      const { status, body } = await executeCode(request);
       if (status !== 200) {
         throw new ToolError(body?.message || 'The code could not be run.');
       }
 
       const result = {
+        ...(body.entry ? { entry: body.entry } : {}),
         status: body.status,
         exitCode: body.exitCode ?? null,
         stdout: body.output || '',
@@ -369,7 +398,7 @@ const createRoomService = ({ io }) => {
       io.of('/js').to(room.roomId).emit('code-output', {
         username: agent,
         output: [result.stdout, result.stderr].filter(Boolean).join('\n') || 'Execution finished with no output.',
-        metadata: { status: result.status, exitCode: result.exitCode, time: body.time || '', total: body.total || '', memory: body.memory || '', input },
+        metadata: { status: result.status, exitCode: result.exitCode, time: body.time || '', total: body.total || '', memory: body.memory || '', input, entry: result.entry || '' },
       });
       return result;
     },
@@ -426,6 +455,9 @@ const createRoomService = ({ io }) => {
         Object.entries(layout).forEach(([path, entry]) => broadcastFile(fresh, entry, path, files[path]));
       } else {
         broadcastProject(fresh, files);
+        if (isCompiledRoom(fresh)) {
+          io.of('/js').to(fresh.roomId).emit(ACTIONS.CODE_CHANGE, { code: fresh.code.projectEntry || '', editorType: ENTRY_EDITOR_TYPE });
+        }
       }
       notify(fresh, agent, 'restored checkpoint', [`“${snapshot.message}”`]);
       return { restored: snapshot.message, backupSnapshotId: backup.snapshotId };

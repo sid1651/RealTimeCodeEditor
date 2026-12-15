@@ -110,6 +110,21 @@
   text-overflow: ellipsis;
 }
 
+.projectTreeEntryBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--app-success, #34d399);
+  background: color-mix(in srgb, var(--app-success, #34d399) 14%, transparent);
+}
+
 .projectTreeActions {
   display: none;
   margin-left: auto;

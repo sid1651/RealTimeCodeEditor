@@ -62,6 +62,9 @@ const snapshotSchema = new mongoose.Schema(
       cInput: { type: String, default: '' },
       cpp: { type: String, default: '' },
       cppInput: { type: String, default: '' },
+      // Python / C / C++ projects: JSON map of { path: content } and the file to run.
+      projectFiles: { type: String, default: '' },
+      projectEntry: { type: String, default: '' },
     },
   },
   {
@@ -278,6 +281,9 @@ const roomSchema = new mongoose.Schema(
       cInput: { type: String, default: '' },
       cpp: { type: String, default: '' },
       cppInput: { type: String, default: '' },
+      // Python / C / C++ projects: JSON map of { path: content } and the file to run.
+      projectFiles: { type: String, default: '' },
+      projectEntry: { type: String, default: '' },
     },
     template: {
       type: String,

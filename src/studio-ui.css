@@ -2538,3 +2538,47 @@ select {
   cursor: pointer;
 }
 .peerToastButton:hover { background: var(--hover, rgba(127,127,127,.12)); }
+
+/* Python / C / C++ projects: which file runs. */
+.compiledEntryPicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--app-text-secondary);
+}
+.compiledEntryPicker select {
+  max-width: 220px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  font: 12px/1 var(--font-mono, ui-monospace, monospace);
+}
+.compiledEntryPicker select:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 1px;
+}
+.compiledMakeEntryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.compiledMakeEntryBtn:hover {
+  background: var(--app-surface-muted);
+  color: var(--app-text);
+}
+.compiledMakeEntryBtn:active {
+  transform: translateY(1px);
+}

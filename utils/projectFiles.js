@@ -4,7 +4,10 @@
 //   react   → code.reactFiles: JSON map { "src/App.jsx": "...", "src/ui/": "" }
 //             (older rooms only have code.react + code.reactCss)
 //   vanilla → code.html / code.css / code.javascript
-//   python / c / cpp → code.<lang> plus code.<lang>Input (stdin)
+//   python / c / cpp → code.projectFiles: JSON map like React, plus
+//             code.projectEntry (the file to run) and code.<lang>Input (stdin).
+//             Older rooms only have code.<lang>, which becomes main.<ext>.
+//             code.<lang> keeps a copy of the entry file for old readers.
 // Every room is exposed to agents as a flat set of paths. The rules mirror
 // src/utils/reactProject.js, which the browser uses.
 
@@ -28,18 +31,13 @@ const FIXED_LAYOUTS = {
     'style.css': { field: 'css', namespace: '/css', editorType: 'css' },
     'script.js': { field: 'javascript', namespace: '/js', editorType: 'js' },
   },
-  python: {
-    'main.py': { field: 'python', namespace: '/js', editorType: 'python' },
-    'input.txt': { field: 'pythonInput', namespace: '/js', editorType: 'pythonInput' },
-  },
-  c: {
-    'main.c': { field: 'c', namespace: '/js', editorType: 'c' },
-    'input.txt': { field: 'cInput', namespace: '/js', editorType: 'cInput' },
-  },
-  cpp: {
-    'main.cpp': { field: 'cpp', namespace: '/js', editorType: 'cpp' },
-    'input.txt': { field: 'cppInput', namespace: '/js', editorType: 'cppInput' },
-  },
+};
+
+// Multi-file rooms that run on the execution service.
+const COMPILED_PROJECTS = {
+  python: { entry: 'main.py', legacyField: 'python', inputField: 'pythonInput' },
+  c: { entry: 'main.c', legacyField: 'c', inputField: 'cInput' },
+  cpp: { entry: 'main.cpp', legacyField: 'cpp', inputField: 'cppInput' },
 };
 
 const isFolderKey = (key) => key.endsWith('/');
@@ -96,11 +94,30 @@ const normalizePath = (input) => {
   return isFolder ? `${parts.join('/')}/` : parts.join('/');
 };
 
-const isProjectRoom = (room) => (room.language || 'vanilla') === 'react';
+const isCompiledRoom = (room) => Boolean(COMPILED_PROJECTS[room.language]);
+const isProjectRoom = (room) => (room.language || 'vanilla') === 'react' || isCompiledRoom(room);
+
+// Where a project room keeps its file map in room.code.
+const projectField = (room) => (isCompiledRoom(room) ? 'projectFiles' : 'reactFiles');
+
+// The file a Python / C / C++ room runs.
+const roomEntry = (room, files) => {
+  const project = COMPILED_PROJECTS[room.language];
+  if (!project) return null;
+  const chosen = room.code?.projectEntry;
+  if (chosen && typeof files[chosen] === 'string') return chosen;
+  return typeof files[project.entry] === 'string' ? project.entry : null;
+};
 
 // Returns { files: {path: content}, layout } for any room.
 const readRoomFiles = (room) => {
   const code = room.code || {};
+
+  if (isCompiledRoom(room)) {
+    const { entry, legacyField } = COMPILED_PROJECTS[room.language];
+    const files = parseProjectFiles(code.projectFiles) || { [entry]: code[legacyField] || '' };
+    return { files, layout: null };
+  }
 
   if (isProjectRoom(room)) {
     const files = parseProjectFiles(code.reactFiles)
@@ -149,6 +166,10 @@ const parentFolder = (path) => {
 };
 
 module.exports = {
+  COMPILED_PROJECTS,
+  isCompiledRoom,
+  projectField,
+  roomEntry,
   PROJECT_LIMITS,
   FIXED_LAYOUTS,
   byteLength,

@@ -221,7 +221,19 @@ test('roomService reads, searches, writes, edits, renames, deletes, and broadcas
     code: { html: '<h1>Hello</h1>', css: 'h1 { color: blue; }', javascript: '' },
   });
 
-  const roomsDb = [reactRoom, vanillaRoom];
+  const pythonRoom = makeRoomDoc({
+    roomId: 'room-py',
+    title: 'Python Project',
+    language: 'python',
+    privacy: 'private',
+    owner: { toString: () => 'user-1' },
+    collaborators: [],
+    editCount: 0,
+    updatedAt: new Date(),
+    code: { python: 'print("hi")', pythonInput: '' },
+  });
+
+  const roomsDb = [reactRoom, vanillaRoom, pythonRoom];
 
   await withStubs([
     [Room, 'find', () => createQuery(roomsDb)],
@@ -277,6 +289,31 @@ test('roomService reads, searches, writes, edits, renames, deletes, and broadcas
     // Vanilla fixed-layout write broadcasts to /html namespace
     await service.writeFile({ userId: 'user-1', roomId: 'room-web', path: 'index.html', content: '<main>Hi</main>', agent: 'Codex' });
     assert.equal(emitted.some((e) => e.namespace === '/html' && e.payload.editorType === 'html' && e.payload.code === '<main>Hi</main>'), true);
+
+    // Python rooms are projects: an older single-file room shows up as main.py.
+    const pyTree = await service.getRoom({ userId: 'user-1', roomId: 'room-py', appUrl: 'http://localhost:3000' });
+    assert.equal(pyTree.entry, 'main.py');
+    assert.deepEqual(pyTree.files.map((f) => f.path), ['main.py']);
+    assert.match(pyTree.editableStructure, /Python project/);
+
+    await service.writeFile({ userId: 'user-1', roomId: 'room-py', path: 'utils/greet.py', content: 'def hi():\n    return 1\n', agent: 'Claude' });
+    assert.equal(emitted.some((e) => e.payload.editorType === 'react-files' && e.payload.code.includes('utils/greet.py')), true);
+    assert.equal(pythonRoom.code.python, 'print("hi")');
+
+    // Renaming the entry file keeps it the entry, and code.python follows it.
+    await service.writeFile({ userId: 'user-1', roomId: 'room-py', path: 'main.py', content: 'import utils.greet', agent: 'Claude' });
+    assert.equal(pythonRoom.code.python, 'import utils.greet');
+    pythonRoom.code.projectEntry = 'main.py';
+    await service.renamePath({ userId: 'user-1', roomId: 'room-py', from: 'main.py', to: 'app.py', agent: 'Claude' });
+    assert.equal(pythonRoom.code.projectEntry, 'app.py');
+    assert.equal(emitted.some((e) => e.payload.editorType === 'project-entry' && e.payload.code === 'app.py'), true);
+    assert.equal(pythonRoom.code.python, 'import utils.greet');
+
+    // Deleting the entry clears it.
+    await service.deletePath({ userId: 'user-1', roomId: 'room-py', path: 'app.py', agent: 'Claude' });
+    assert.equal(pythonRoom.code.projectEntry, '');
+    assert.equal(pythonRoom.code.python, '');
+    assert.equal(emitted.some((e) => e.payload.editorType === 'project-entry' && e.payload.code === ''), true);
 
     // Reject unknown file in vanilla room
     await assert.rejects(

@@ -3,6 +3,8 @@
 // Piston API used for JavaScript before went allow-list only in Feb 2026. Used by POST /api/execute and the MCP run_code tool.
 // Resolves to { status, body }: an HTTP status and the JSON body to send.
 
+const { bundleProject } = require('./bundleProject');
+
 const reply = (status, body) => ({ status, body });
 
 const executeCode = async (options = {}) => {
@@ -16,8 +18,19 @@ const executeCode = async (options = {}) => {
   const language = Object.prototype.hasOwnProperty.call(compiledLanguageMap, requestedLanguage)
     ? requestedLanguage
     : 'javascript';
-  const source = typeof options.code === 'string' ? options.code : '';
   const input = typeof options.input === 'string' ? options.input : '';
+
+  // A multi-file project ({ files: { path: content }, entry }) is packed into
+  // one program first. Plain { code } still works for single files.
+  let source = typeof options.code === 'string' ? options.code : '';
+  let entry = null;
+  const hasFiles = options.files && typeof options.files === 'object' && !Array.isArray(options.files);
+  if (hasFiles && language !== 'javascript') {
+    const bundled = bundleProject({ language, files: options.files, entry: options.entry });
+    if (bundled.error) return reply(400, { message: bundled.error });
+    source = bundled.code;
+    entry = bundled.entry;
+  }
 
   if (!source.trim()) {
     return reply(400, {
@@ -67,6 +80,7 @@ const executeCode = async (options = {}) => {
     }
 
     return reply(200, {
+      entry,
       output: payload?.output || '',
       error: payload?.error || '',
       status: payload?.status || 'unknown',

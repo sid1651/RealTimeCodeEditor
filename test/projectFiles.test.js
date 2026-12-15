@@ -6,6 +6,7 @@ const {
   parentFolder,
   pruneFolderPlaceholders,
   readRoomFiles,
+  roomEntry,
 } = require('../utils/projectFiles');
 
 test('normalizePath cleans relative paths and rejects traversal or invalid characters', () => {
@@ -48,7 +49,24 @@ test('readRoomFiles exposes react projects, legacy react rooms, and fixed-layout
     language: 'python',
     code: { python: 'print(1)', pythonInput: '42' },
   });
-  assert.deepEqual(python.files, { 'main.py': 'print(1)', 'input.txt': '42' });
+  assert.equal(python.layout, null);
+  assert.deepEqual(python.files, { 'main.py': 'print(1)' });
+});
+
+test('readRoomFiles and roomEntry read Python / C / C++ projects', () => {
+  const room = {
+    language: 'cpp',
+    code: { cpp: 'old', projectFiles: JSON.stringify({ 'app.cpp': 'int main() {}', 'lib/a.h': '' }), projectEntry: 'app.cpp' },
+  };
+  assert.deepEqual(readRoomFiles(room).files, { 'app.cpp': 'int main() {}', 'lib/a.h': '' });
+  assert.equal(roomEntry(room, readRoomFiles(room).files), 'app.cpp');
+
+  const legacy = { language: 'c', code: { c: 'int main(void) { return 0; }' } };
+  assert.deepEqual(readRoomFiles(legacy).files, { 'main.c': 'int main(void) { return 0; }' });
+  assert.equal(roomEntry(legacy, readRoomFiles(legacy).files), 'main.c');
+
+  const missingEntry = { language: 'python', code: { projectFiles: JSON.stringify({ 'a.py': '' }), projectEntry: 'gone.py' } };
+  assert.equal(roomEntry(missingEntry, readRoomFiles(missingEntry).files), null);
 });
 
 test('pruneFolderPlaceholders removes folder markers once files exist inside them', () => {
