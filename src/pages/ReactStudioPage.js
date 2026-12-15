@@ -552,6 +552,14 @@ const ReactStudioPage = () => {
     }
   }, [activePath, files]);
 
+  // Only this person's own edits are saved from this page. Edits that arrive
+  // from others (people or Claude) were saved by whoever made them; saving our
+  // copy of them could overwrite newer files we haven't received yet.
+  const unsavedRef = useRef(false);
+  const markLocalChange = () => {
+    unsavedRef.current = true;
+  };
+
   const applyProjectFiles = (nextFiles) => {
     filesRef.current = nextFiles;
     setFiles(nextFiles);
@@ -571,6 +579,7 @@ const ReactStudioPage = () => {
   };
 
   const commitProjectChange = (nextFiles) => {
+    markLocalChange();
     applyProjectFiles(nextFiles);
     broadcastProject(nextFiles);
   };
@@ -664,17 +673,19 @@ const ReactStudioPage = () => {
   }, [roomId]);
 
   useEffect(() => {
-    if (!roomLoadedRef.current) {
+    if (!roomLoadedRef.current || !unsavedRef.current) {
       return undefined;
     }
 
     const timeout = setTimeout(async () => {
+      unsavedRef.current = false;
       try {
         await updateRoom(roomId, {
           lastOpenedAt: new Date().toISOString(),
           code: { reactFiles: serializeProjectFiles(files) },
         });
       } catch (error) {
+        unsavedRef.current = true;
         console.error('Failed to persist React room', error);
       }
     }, 900);
@@ -684,9 +695,10 @@ const ReactStudioPage = () => {
 
   useEffect(() => {
     const flushRoomState = async () => {
-      if (!roomLoadedRef.current) {
+      if (!roomLoadedRef.current || !unsavedRef.current) {
         return;
       }
+      unsavedRef.current = false;
 
       try {
         await updateRoom(roomId, {
@@ -937,6 +949,7 @@ const ReactStudioPage = () => {
     if (filesRef.current[path] === content) {
       return;
     }
+    markLocalChange();
     applyProjectFiles({ ...filesRef.current, [path]: content });
   };
 

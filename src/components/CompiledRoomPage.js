@@ -193,6 +193,13 @@ const CompiledRoomPage = ({ language }) => {
   const [isImporting, setIsImporting] = useState(false);
   // The file the last run started from (yours or a collaborator's).
   const [lastRunEntry, setLastRunEntry] = useState(null);
+  // Only this person's own edits are saved from this page. Edits that arrive
+  // from others (people or Claude) were saved by whoever made them; saving our
+  // copy of them could overwrite newer files we haven't received yet.
+  const unsavedRef = useRef(false);
+  const markLocalChange = () => {
+    unsavedRef.current = true;
+  };
   const [programInput, setProgramInput] = useState(localStorage.getItem(`${config.localInputKey}_${roomId}`) || config.defaultInput);
   const [clients, setClients] = useState([]);
   const [pendingClients, setPendingClients] = useState([]);
@@ -377,11 +384,12 @@ const CompiledRoomPage = ({ language }) => {
   }, [config.label, roomId]);
 
   useEffect(() => {
-    if (!roomLoadedRef.current) {
+    if (!roomLoadedRef.current || !unsavedRef.current) {
       return undefined;
     }
 
     const timeout = setTimeout(async () => {
+      unsavedRef.current = false;
       try {
         await updateRoom(roomId, {
           lastOpenedAt: new Date().toISOString(),
@@ -391,6 +399,7 @@ const CompiledRoomPage = ({ language }) => {
           },
         });
       } catch (error) {
+        unsavedRef.current = true;
         console.error(`Failed to persist ${config.label} room`, error);
       }
     }, 900);
@@ -400,9 +409,10 @@ const CompiledRoomPage = ({ language }) => {
 
   useEffect(() => {
     const flushRoomState = async () => {
-      if (!roomLoadedRef.current) {
+      if (!roomLoadedRef.current || !unsavedRef.current) {
         return;
       }
+      unsavedRef.current = false;
 
       try {
         await updateRoom(roomId, {
@@ -804,6 +814,7 @@ const CompiledRoomPage = ({ language }) => {
   };
 
   const commitProjectChange = (nextFiles) => {
+    markLocalChange();
     applyFiles(nextFiles);
     broadcastProject(nextFiles);
   };
@@ -827,6 +838,7 @@ const CompiledRoomPage = ({ language }) => {
     if (isSpectator || !path || path === entryRef.current) {
       return;
     }
+    markLocalChange();
     applyEntry(path);
     socketRef.current?.emit(ACTIONS.CODE_CHANGE, { roomId, code: path, editorType: ENTRY_EDITOR_TYPE });
     toast.success(`${path} is now the entry point.`);
@@ -836,6 +848,7 @@ const CompiledRoomPage = ({ language }) => {
     if (filesRef.current[path] === content) {
       return;
     }
+    markLocalChange();
     applyFiles({ ...filesRef.current, [path]: content });
   };
 
@@ -1005,6 +1018,7 @@ const CompiledRoomPage = ({ language }) => {
 
   const handleInputChange = (event) => {
     const nextInput = event.target.value;
+    markLocalChange();
     setProgramInput(nextInput);
 
     if (!isSpectator && socketRef.current) {
