@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const express = require('express');
 const os = require('os');
 const Room = require('../models/Room');
+const AgentTask = require('../models/AgentTask');
 const { McpToken } = require('../models/McpAuth');
 const { protect } = require('../middleware/authMiddleware');
 const { createPersonalToken } = require('./oauthProvider');
@@ -28,6 +29,10 @@ const POLL_MS = 25 * 1000;
 const LINK_TTL_MS = 10 * 60 * 1000;
 const MAX_EVENTS = 300;
 const MAX_TASKS_PER_ROOM = 20;
+// A running task whose helper has been silent this long (and is offline) has
+// lost its helper, for example a computer that went to sleep.
+const LOST_MS = 2 * 60 * 1000;
+const TASK_FIELDS = ['taskId', 'roomId', 'roomTitle', 'roomLanguage', 'roomUrl', 'agentId', 'agentUserId', 'hostname', 'ownerName', 'tool', 'prompt', 'requestedBy', 'requestedById', 'status', 'summary', 'error', 'sessionId', 'cancelRequested', 'events', 'createdAt', 'startedAt', 'finishedAt', 'lastActivityAt'];
 
 const id = (bytes = 12) => crypto.randomBytes(bytes).toString('base64url');
 const clip = (value, max) => String(value ?? '').slice(0, max);
@@ -53,9 +58,56 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
   const links = new Map(); // deviceCode → { userCode, hostname, expiresAt, status, userId, token }
   const agents = new Map(); // agentId → agent
   const roomTasks = new Map(); // roomId → [task]
-  const tasks = new Map(); // taskId → task
+  const tasks = new Map(); // taskId → task (a cache; the database has them all)
+  const hubStartedAt = Date.now();
+  const saveTimers = new Map();
 
   const isOnline = (agent) => Date.now() - agent.lastSeen < ONLINE_MS;
+
+  // ----- Tasks in the database, so a restart does not lose them -----
+  const saveTask = (task, { now = false } = {}) => {
+    task.lastActivityAt = new Date();
+    clearTimeout(saveTimers.get(task.taskId));
+    const write = () => {
+      saveTimers.delete(task.taskId);
+      const doc = Object.fromEntries(TASK_FIELDS.filter((key) => task[key] !== undefined).map((key) => [key, task[key]]));
+      AgentTask.updateOne({ taskId: task.taskId }, { $set: doc }, { upsert: true })
+        .catch((error) => console.error(`Could not save agent task ${task.taskId}:`, error.message));
+    };
+    if (now) write();
+    else saveTimers.set(task.taskId, setTimeout(write, 1000));
+  };
+
+  const cacheTask = (doc) => {
+    if (tasks.has(doc.taskId)) return tasks.get(doc.taskId);
+    const { _id, ...rest } = doc;
+    const task = { ...rest, agentUserId: String(doc.agentUserId), events: doc.events || [] };
+    tasks.set(task.taskId, task);
+    return task;
+  };
+
+  const getTask = async (taskId) => {
+    if (tasks.has(taskId)) return tasks.get(taskId);
+    const doc = await AgentTask.findOne({ taskId: String(taskId) }).lean();
+    return doc ? cacheTask(doc) : null;
+  };
+
+  const roomTaskList = async (roomId) => {
+    if (!roomTasks.has(roomId)) {
+      const docs = await AgentTask.find({ roomId }).sort({ createdAt: -1 }).limit(MAX_TASKS_PER_ROOM).lean();
+      if (!roomTasks.has(roomId)) roomTasks.set(roomId, docs.reverse().map(cacheTask));
+    }
+    const list = roomTasks.get(roomId);
+    list.forEach((task) => {
+      if (task.status !== 'running') return;
+      const agent = agents.get(task.agentId);
+      const quietFor = Date.now() - new Date(task.lastActivityAt || task.startedAt || task.createdAt).getTime();
+      if ((!agent || !isOnline(agent)) && Date.now() - hubStartedAt > LOST_MS && quietFor > LOST_MS) {
+        finishTask(task, { status: 'failed', error: `Lost contact with ${task.hostname}. Start the helper there, then send the task again.` });
+      }
+    });
+    return list;
+  };
 
   const publicAgent = (agent, viewerId) => ({
     agentId: agent.agentId,
@@ -107,6 +159,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
     agent.runningTaskId = task.taskId;
     task.status = 'running';
     task.startedAt = new Date();
+    saveTask(task, { now: true });
     broadcastTask(task);
     // Resume the same Claude Code conversation for follow-ups in this room.
     const sessionId = agent.sessions.get(`${task.roomId}:${task.tool}`) || null;
@@ -207,10 +260,17 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
 
   // ----- Helper ↔ server -----
   router.post('/agent/hello', agentAuth, async (req, res) => {
-    const known = agents.get(req.body?.agentId);
-    const agentId = known && String(known.userId) === String(req.agentUserId) ? known.agentId : `agt_${id(9)}`;
+    const askedId = typeof req.body?.agentId === 'string' && /^agt_[A-Za-z0-9_-]{6,40}$/.test(req.body.agentId) ? req.body.agentId : null;
+    const known = askedId ? agents.get(askedId) : null;
+    const knownIsMine = Boolean(known) && String(known.userId) === String(req.agentUserId);
+    // After a server restart the helper still has its id. Keep it, so the
+    // tasks it was given find it again (unless the id belongs to someone else).
+    let agentId = `agt_${id(9)}`;
+    if (knownIsMine) agentId = known.agentId;
+    else if (askedId && !known && !(await AgentTask.exists({ agentId: askedId, agentUserId: { $ne: req.agentUserId } }))) agentId = askedId;
+
     const user = await require('../models/User').findById(req.agentUserId).select('name').lean();
-    const agent = known || {
+    const agent = knownIsMine ? known : {
       agentId,
       userId: req.agentUserId,
       queue: [],
@@ -228,12 +288,27 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
       tools: sanitizeTools(req.body?.tools),
       lastSeen: Date.now(),
     });
-    // A restarted helper can't still be running the old task.
-    if (agent.runningTaskId && !req.body?.runningTaskId) {
-      const stale = tasks.get(agent.runningTaskId);
-      if (stale && stale.status === 'running') finishTask(stale, { status: 'failed', error: 'The helper restarted while this task was running.' });
-      agent.runningTaskId = null;
+
+    if (!knownIsMine && agentId === askedId) {
+      // The server forgot this helper (it restarted): put back its waiting
+      // tasks and the Claude Code conversations to resume.
+      const open = await AgentTask.find({ agentId, status: { $in: ['queued', 'running'] } }).sort({ createdAt: 1 }).lean();
+      open.map(cacheTask).forEach((task) => {
+        if (task.status === 'queued' && !agent.queue.some((item) => item.taskId === task.taskId)) agent.queue.push(task);
+      });
+      const recent = await AgentTask.find({ agentId, sessionId: { $nin: [null, ''] } }).sort({ createdAt: -1 }).limit(20).select('roomId tool sessionId').lean();
+      recent.reverse().forEach((doc) => agent.sessions.set(`${doc.roomId}:${doc.tool}`, doc.sessionId));
     }
+
+    // The helper says which task it is still running, if any. Any other task
+    // marked running on this computer was lost when the helper restarted.
+    const runningNow = typeof req.body?.runningTaskId === 'string' ? req.body.runningTaskId : null;
+    agent.runningTaskId = null;
+    [...tasks.values()].filter((task) => task.agentId === agentId && task.status === 'running').forEach((task) => {
+      if (task.taskId === runningNow) agent.runningTaskId = task.taskId;
+      else finishTask(task, { status: 'failed', error: 'The helper restarted while this task was running.' });
+    });
+
     agents.set(agentId, agent);
     res.json({ agentId, mcpUrl: mcpUrl.href, appUrl: appUrl(), ownerName: agent.ownerName });
   });
@@ -279,15 +354,25 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
     task.finishedAt = new Date();
     const agent = agents.get(task.agentId);
     if (agent && agent.runningTaskId === task.taskId) agent.runningTaskId = null;
+    saveTask(task, { now: true });
     broadcastTask(task);
     if (agent) wake(agent);
   };
 
-  router.post('/agent/tasks/:taskId/events', agentAuth, (req, res) => {
-    const task = tasks.get(req.params.taskId);
-    if (!task || String(task.agentUserId) !== String(req.agentUserId)) return res.status(404).json({ message: 'Unknown task' });
+  router.post('/agent/tasks/:taskId/events', agentAuth, async (req, res) => {
+    const task = await getTask(req.params.taskId);
+    if (!task || String(task.agentUserId) !== String(req.agentUserId)) return res.status(404).json({ message: 'Unknown task', unknownTask: true });
     const agent = agents.get(task.agentId);
-    if (agent) agent.lastSeen = Date.now();
+    if (agent) {
+      agent.lastSeen = Date.now();
+      if (!req.body?.done && !agent.runningTaskId) agent.runningTaskId = task.taskId;
+    }
+    // A result that arrives after the task was given up on still counts.
+    if (!req.body?.done && task.status === 'failed' && task.error?.startsWith('Lost contact')) {
+      task.status = 'running';
+      task.error = undefined;
+      task.finishedAt = undefined;
+    }
 
     const incoming = Array.isArray(req.body?.events) ? req.body.events.slice(0, 50) : [];
     incoming.forEach((event) => {
@@ -295,7 +380,10 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
       task.events.push({ type, text: clip(event.text, 4000), tool: clip(event.tool, 60) || undefined, at: new Date() });
     });
     if (task.events.length > MAX_EVENTS) task.events = task.events.slice(-MAX_EVENTS);
-    if (req.body?.sessionId && agent) agent.sessions.set(`${task.roomId}:${task.tool}`, clip(req.body.sessionId, 120));
+    if (req.body?.sessionId) {
+      task.sessionId = clip(req.body.sessionId, 120);
+      if (agent) agent.sessions.set(`${task.roomId}:${task.tool}`, task.sessionId);
+    }
 
     if (req.body?.done) {
       finishTask(task, {
@@ -303,10 +391,13 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
         summary: req.body.summary,
         error: req.body.error,
       });
-    } else if (incoming.length) {
-      broadcastTask(task);
+    } else {
+      saveTask(task);
+      if (incoming.length) broadcastTask(task);
     }
-    return res.json({ cancel: task.cancelRequested === true });
+    // The server restarted mid-task and no longer knows this computer: ask the
+    // helper to say hello again so it shows up in rooms.
+    return res.json({ cancel: task.cancelRequested === true, rehello: !agent });
   });
 
   // ----- Agents page -----
@@ -388,7 +479,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
     if (!room) return;
     res.json({
       agents: agentsForRoom(room, req.user._id).map((agent) => publicAgent(agent, req.user._id)),
-      tasks: (roomTasks.get(room.roomId) || []).map(publicTask),
+      tasks: (await roomTaskList(room.roomId)).map(publicTask),
     });
   });
 
@@ -424,8 +515,10 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
       events: [],
       createdAt: new Date(),
     };
+    const earlier = await roomTaskList(room.roomId);
     tasks.set(task.taskId, task);
-    const list = [...(roomTasks.get(room.roomId) || []), task].slice(-MAX_TASKS_PER_ROOM);
+    saveTask(task, { now: true });
+    const list = [...earlier, task].slice(-MAX_TASKS_PER_ROOM);
     roomTasks.set(room.roomId, list);
     agent.queue.push(task);
     broadcastTask(task);
@@ -436,7 +529,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
   router.post('/rooms/:roomId/tasks/:taskId/cancel', protect, async (req, res) => {
     const room = await loadRoom(req, res);
     if (!room) return;
-    const task = tasks.get(req.params.taskId);
+    const task = await getTask(req.params.taskId);
     if (!task || task.roomId !== room.roomId) return res.status(404).json({ message: 'Task not found.' });
     if (task.status === 'queued') {
       const agent = agents.get(task.agentId);
@@ -445,6 +538,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
     } else if (task.status === 'running') {
       task.cancelRequested = true;
       task.events.push({ type: 'status', text: 'Stopping…', at: new Date() });
+      saveTask(task, { now: true });
       broadcastTask(task);
     }
     return res.json({ task: publicTask(task) });

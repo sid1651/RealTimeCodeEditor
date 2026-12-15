@@ -162,10 +162,11 @@ const pair = async () => {
 
 // ---------- Talking to the server ----------
 const signingIn = new Set();
+let currentTaskId = null; // the task running now, so a restarted server keeps it
 
 const hello = async () => {
   const tools = detect();
-  const result = await api('/agent/hello', { method: 'POST', body: { agentId, hostname: hostname(), platform: platform(), version: VERSION, tools } });
+  const result = await api('/agent/hello', { method: 'POST', body: { agentId, hostname: hostname(), platform: platform(), version: VERSION, tools, runningTaskId: currentTaskId } });
   agentId = result.agentId;
   writeConfig({ ...readConfig(), [server]: { token, agentId } });
   say(`Online as ${bold(hostname())} for ${result.ownerName}. ${describeTools(tools)}`);
@@ -177,6 +178,13 @@ const pushStatus = async () => {
   const tools = detect();
   await api('/agent/status', { method: 'POST', body: { agentId, tools } }).catch(() => {});
   return tools;
+};
+
+// The server restarted and forgot this computer: say hello again (once at a time).
+let helloAgain = null;
+const rehello = () => {
+  if (!helloAgain) helloAgain = hello().catch(() => {}).finally(() => { helloAgain = null; });
+  return helloAgain;
 };
 
 // ---------- Running a task ----------
@@ -192,17 +200,30 @@ const runTask = async (task) => {
   const label = LABEL[task.tool];
   say(`${bold(label)} ← "${task.prompt.slice(0, 80)}" from ${task.requestedBy} in ${task.roomTitle}`);
 
+  currentTaskId = task.taskId;
   let buffer = [];
   let cancelled = false;
   let child = null;
   let sessionId = null;
+  let sentSessionId = null;
+  let lastPost = 0;
+  let inFlight = false;
   const queue = (event) => { buffer.push(event); };
+  // Sends new steps every 800 ms, and a heartbeat every 15 s so the room
+  // knows this computer is still working. Steps that fail to send (the server
+  // is restarting, the network dropped) stay queued for the next try.
   const flush = async (extra = {}) => {
+    if (inFlight) return;
+    const due = buffer.length || extra.done || (sessionId && sessionId !== sentSessionId) || Date.now() - lastPost > 15000;
+    if (!due) return;
+    inFlight = true;
     const events = buffer;
     buffer = [];
-    if (!events.length && !extra.done && !sessionId) return;
     try {
       const reply = await api(`/agent/tasks/${task.taskId}/events`, { method: 'POST', body: { events, sessionId, ...extra } });
+      lastPost = Date.now();
+      sentSessionId = sessionId;
+      if (reply.rehello) rehello();
       if (reply.cancel && !cancelled && child) {
         cancelled = true;
         say(`Stopping ${label} (cancelled in the room).`);
@@ -212,6 +233,23 @@ const runTask = async (task) => {
     } catch (error) {
       buffer = events.concat(buffer); // keep them for the next flush
       if (extra.done) throw error;
+    } finally {
+      inFlight = false;
+    }
+  };
+  // The result must reach the room: keep trying while the server is down.
+  const report = async (extra) => {
+    const deadline = Date.now() + 15 * 60 * 1000;
+    for (let attempt = 0; ; attempt += 1) {
+      while (inFlight) await sleep(200);
+      try {
+        await flush(extra);
+        return;
+      } catch (error) {
+        if (error.status === 401 || error.status === 404 || Date.now() > deadline) throw error;
+        if (attempt === 0) say(dim(`Can't reach ${server} to report the result. Retrying until it is back…`));
+        await sleep(Math.min(30000, 2000 * 2 ** Math.min(attempt, 4)));
+      }
     }
   };
   const flusher = setInterval(() => { flush(); }, 800);
@@ -300,7 +338,9 @@ const runTask = async (task) => {
     failure = stderr.trim().split('\n').filter((line) => !/rmcp|AuthRequired|^\s*$/.test(line)).slice(-3).join('\n') || `${label} exited with code ${exitCode}.`;
   }
   const done = cancelled ? 'cancelled' : failure ? 'failed' : 'done';
-  await flush({ done, summary, error: failure || undefined }).catch(() => {});
+  await report({ done, summary, error: failure || undefined })
+    .catch((error) => say(`Could not report the result to the room: ${error.message}`));
+  currentTaskId = null;
   say(`${bold(label)} ${done === 'done' ? 'finished' : done}${failure ? `: ${failure.split('\n')[0]}` : ''}`);
   return done;
 };
@@ -336,7 +376,7 @@ const main = async () => {
       const { command } = await api(`/agent/next?agentId=${encodeURIComponent(agentId)}`, { timeoutMs: 40000 });
       failures = 0;
       if (!command) continue;
-      if (command.type === 'task') await runTask(command.task).catch((error) => say(`Task failed: ${error.message}`));
+      if (command.type === 'task') await runTask(command.task).catch((error) => say(`Task failed: ${error.message}`)).finally(() => { currentTaskId = null; });
       if (command.type === 'refresh') pushStatus().then((tools) => say(describeTools(tools)));
       if (command.type === 'signin') signIn(command.tool);
       if (command.type === 'signout') signOut(command.tool);
@@ -356,14 +396,14 @@ const main = async () => {
         continue;
       }
       if (error.data?.rehello || error.status === 404) {
-        await hello().catch(() => {});
+        await rehello();
         continue;
       }
       failures += 1;
       const wait = Math.min(30000, 1000 * 2 ** Math.min(failures, 5));
       say(dim(`Can't reach ${server} (${error.message}). Retrying in ${Math.round(wait / 1000)}s…`));
       await sleep(wait);
-      if (failures > 2) await hello().catch(() => {});
+      if (failures > 2) await rehello();
     }
   }
 };
