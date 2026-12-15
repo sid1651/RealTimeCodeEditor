@@ -4,7 +4,7 @@ import { v4 as uuidV4 } from 'uuid';
 import toast from 'react-hot-toast';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Copy, Eye, KeyRound, LogIn, PencilLine, User } from 'lucide-react';
+import { Copy, Eye, KeyRound, LogIn, PencilLine, User } from '../icons';
 import { createRoom } from '../utils/roomApi';
 import { useAuth } from '../context/AuthContext';
 import { getApiBaseUrlCandidates, getApiBaseUrl } from '../utils/api';

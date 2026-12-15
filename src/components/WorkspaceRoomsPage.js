@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Clock3, MoreHorizontal, Plus, RefreshCw, Share2, Star, Trash2 } from 'lucide-react';
+import { ArrowLeft, Clock3, MoreHorizontal, Plus, RefreshCw, Share2, Star, Trash2 } from '../icons';
 import { v4 as uuidV4 } from 'uuid';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';

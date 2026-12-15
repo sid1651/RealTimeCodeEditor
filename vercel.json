@@ -19,6 +19,18 @@
       "dest": "server.js"
     },
     {
+      "src": "/mcp",
+      "dest": "server.js"
+    },
+    {
+      "src": "/(authorize|token|register|revoke)",
+      "dest": "server.js"
+    },
+    {
+      "src": "/\\.well-known/(.*)",
+      "dest": "server.js"
+    },
+    {
       "handle": "filesystem"
     },
     {

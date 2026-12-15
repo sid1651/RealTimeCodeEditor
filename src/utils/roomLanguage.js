@@ -22,6 +22,14 @@ export const getRoomInviteMode = (language = 'vanilla') => {
   return 'vanilla';
 };
 
+// Short glyph shown on room thumbnails.
+export const getRoomLanguageGlyph = (language = 'vanilla') => ({
+  react: 'JSX',
+  python: 'PY',
+  c: 'C',
+  cpp: 'C++',
+}[language] || '</>');
+
 export const getRoomLanguageLabel = (language = 'vanilla') => {
   switch (language) {
     case 'react':

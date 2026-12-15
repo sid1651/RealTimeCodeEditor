@@ -21,51 +21,58 @@ import TrashPage from './pages/TrashPage';
 import SettingsPage from './pages/SettingsPage';
 import { ToastContainer } from 'react-toastify';
 import { AuthProvider } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import PublicHomeRoute from './components/PublicHomeRoute';
+import ConnectAIPage from './pages/ConnectAIPage';
+import McpConsentPage from './pages/McpConsentPage';
 
 
 
 function App() {
   return (
-    <AuthProvider>
-      <div>
-        <Toaster
-          position="top-right"
-          toastOptions={{
-            success: {
-              theme: {
-                primary: "#6F42C1",
+    <ThemeProvider>
+      <AuthProvider>
+        <div>
+          <Toaster
+            position="top-right"
+            toastOptions={{
+              success: {
+                theme: {
+                  primary: "#6F42C1",
+                },
               },
-            },
-          }}
-        />
-      </div>
-      <BrowserRouter>
-        <ToastContainer />
-        <Routes>
-          <Route path="/signup" element={<Signup/>}></Route>
-          <Route path="/signin" element={<Signlog/>}></Route>
-          <Route path="/auth/github/callback" element={<GitHubAuthCallback />}></Route>
-          <Route path="/" element={<PublicHomeRoute />} ></Route>
-          <Route path="/landing" element ={<LandingPage/>}></Route>
-          <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} ></Route>
-          <Route path="/favorites" element={<ProtectedRoute><FavoritesPage /></ProtectedRoute>} ></Route>
-          <Route path="/trash" element={<ProtectedRoute><TrashPage /></ProtectedRoute>} ></Route>
-          <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} ></Route>
-          <Route path="/community" element={<ProtectedRoute><CommunityPage /></ProtectedRoute>} ></Route>
-          <Route path="/community/components/:roomId" element={<CommunityComponentPage />} ></Route>
-          <Route path="/community/:roomId" element={<CommunityProjectPage />} ></Route>
-          <Route path="/embed/:roomId" element={<CommunityEmbedPage />} ></Route>
-          <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} ></Route>
-          <Route path="/react-studio/:roomId" element={<ProtectedRoute><ReactStudioPage /></ProtectedRoute>} ></Route>
-          <Route path="/python-room/:roomId" element={<ProtectedRoute><PythonRoomPage /></ProtectedRoute>} ></Route>
-          <Route path="/c-room/:roomId" element={<ProtectedRoute><CRoomPage /></ProtectedRoute>} ></Route>
-          <Route path="/cpp-room/:roomId" element={<ProtectedRoute><CppRoomPage /></ProtectedRoute>} ></Route>
-          <Route path="/editor/:roomId" element={<ProtectedRoute><EditorPage /></ProtectedRoute>} ></Route>
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+            }}
+          />
+        </div>
+        <BrowserRouter>
+          <ToastContainer />
+          <Routes>
+            <Route path="/signup" element={<Signup/>}></Route>
+            <Route path="/signin" element={<Signlog/>}></Route>
+            <Route path="/auth/github/callback" element={<GitHubAuthCallback />}></Route>
+            <Route path="/" element={<PublicHomeRoute />} ></Route>
+            <Route path="/landing" element ={<LandingPage/>}></Route>
+            <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} ></Route>
+            <Route path="/favorites" element={<ProtectedRoute><FavoritesPage /></ProtectedRoute>} ></Route>
+            <Route path="/trash" element={<ProtectedRoute><TrashPage /></ProtectedRoute>} ></Route>
+            <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} ></Route>
+            <Route path="/connect" element={<ProtectedRoute><ConnectAIPage /></ProtectedRoute>} ></Route>
+            <Route path="/connect/authorize" element={<ProtectedRoute><McpConsentPage /></ProtectedRoute>} ></Route>
+            <Route path="/community" element={<ProtectedRoute><CommunityPage /></ProtectedRoute>} ></Route>
+            <Route path="/community/components/:roomId" element={<CommunityComponentPage />} ></Route>
+            <Route path="/community/:roomId" element={<CommunityProjectPage />} ></Route>
+            <Route path="/embed/:roomId" element={<CommunityEmbedPage />} ></Route>
+            <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} ></Route>
+            <Route path="/react-studio/:roomId" element={<ProtectedRoute><ReactStudioPage /></ProtectedRoute>} ></Route>
+            <Route path="/python-room/:roomId" element={<ProtectedRoute><PythonRoomPage /></ProtectedRoute>} ></Route>
+            <Route path="/c-room/:roomId" element={<ProtectedRoute><CRoomPage /></ProtectedRoute>} ></Route>
+            <Route path="/cpp-room/:roomId" element={<ProtectedRoute><CppRoomPage /></ProtectedRoute>} ></Route>
+            <Route path="/editor/:roomId" element={<ProtectedRoute><EditorPage /></ProtectedRoute>} ></Route>
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 

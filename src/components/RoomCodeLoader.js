@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { ArrowLeft, RefreshCw } from '../icons';
 
 const RoomCodeLoader = ({
   title = 'Opening room',

@@ -1,24 +1,27 @@
 import Editor from '@monaco-editor/react';
-import { mapLanguageToMonaco, setupMonaco } from '../editor/monacoSetup';
+import { MONACO_THEME_DARK, MONACO_THEME_LIGHT, mapLanguageToMonaco, setupMonaco } from '../editor/monacoSetup';
+import { useTheme } from '../context/ThemeContext';
 
 export default function CodeEditor({
   code,
   setCode,
   language,
-  theme = 'vs-dark',
+  theme: themeOverride,
   onMount,
   onBeforeMount,
   readOnly = false,
   options = {},
 }) {
+  const { theme: activeTheme } = useTheme();
   const monacoLanguage = mapLanguageToMonaco(language);
+  const editorTheme = themeOverride ?? (activeTheme === 'dark' ? MONACO_THEME_DARK : MONACO_THEME_LIGHT);
 
   return (
     <Editor
       height="100%"
       language={monacoLanguage}
       value={code}
-      theme={theme}
+      theme={editorTheme}
       beforeMount={(monaco) => {
         setupMonaco(monaco);
         onBeforeMount?.(monaco);
@@ -28,7 +31,9 @@ export default function CodeEditor({
       options={{
         automaticLayout: true,
         minimap: { enabled: false },
-        fontSize: 14,
+        fontSize: 13,
+        fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
+        lineHeight: 20,
         tabSize: 2,
         wordWrap: 'on',
         quickSuggestions: true,

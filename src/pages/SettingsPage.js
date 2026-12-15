@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, LockKeyhole, Save, UserRound, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, LockKeyhole, Save, UserRound, Eye, EyeOff } from '../icons';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {

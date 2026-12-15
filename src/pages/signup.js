@@ -221,7 +221,7 @@ function Signup() {
                                         <input
                                             name="fullname"
                                             type="text"
-                                            placeholder="John Doe"
+                                            placeholder="Priya Raghunathan"
                                             value={formData.fullname}
                                             onChange={handleChange}
                                             required

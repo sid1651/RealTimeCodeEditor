@@ -14,7 +14,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   X,
-} from 'lucide-react';
+} from '../icons';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import {

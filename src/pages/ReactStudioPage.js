@@ -5,15 +5,43 @@ import EditorSidebar from '../components/EditorSidebar';
 import EditorTopbar from '../components/EditorTopbar';
 import LiveMousePointers from '../components/LiveMousePointers';
 import RoomCodeLoader from '../components/RoomCodeLoader';
+import RoomWaitingScreen from '../components/RoomWaitingScreen';
+import PreviewPanelHeader from '../components/PreviewPanelHeader';
+import { listenForAgentActivity } from '../utils/agentActivity';
 import { initSocketJS, initSocketCSS } from '../socket';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import ACTIONS from '../Actions';
-import { ChevronDown, ChevronUp, Code2, LayoutTemplate, TerminalSquare, Save, RotateCcw, UserPlus } from 'lucide-react';
+import { Code2, FolderUp, Save, RotateCcw, UserPlus } from '../icons';
+import ProjectFileTree from '../components/ProjectFileTree';
+import {
+  deletePathFromFiles,
+  describeImport,
+  findDefaultOpenFile,
+  findEntryFile,
+  getParentPath,
+  hasProjectFiles,
+  isDataUrl,
+  isFolderKey,
+  languageForPath,
+  legacyToProjectFiles,
+  parseProjectFiles,
+  pathExists,
+  readDroppedProject,
+  readFileListProject,
+  renamePathInFiles,
+  serializeProjectFiles,
+} from '../utils/reactProject';
+import { buildProjectPreviewDocument } from '../utils/reactProjectPreview';
+
 import { useAuth } from '../context/AuthContext';
 import { getRoomById, inviteUserToRoom, updateRoom } from '../utils/roomApi';
 import { checkoutRoomSnapshot, createRoomSnapshot, getRoomSnapshots } from '../utils/snapshotApi';
 import { getRoomParticipantId } from '../utils/roomParticipant';
+
+// Socket editorType values: the whole project, or one file ("react-file:src/App.jsx").
+const PROJECT_EDITOR_TYPE = 'react-files';
+const FILE_EDITOR_PREFIX = 'react-file:';
 
 const DEFAULT_REACT_CODE = `function App() {
   const [loveCount, setLoveCount] = useState(128);
@@ -410,116 +438,40 @@ const getStarterCssCode = (source) => (
   isLegacyCssStarter(source) ? DEFAULT_CSS_CODE : source
 );
 
-const normalizeReactSource = (source) => {
-  const withoutImports = source
-    .replace(/^\s*import\s.+?;?\s*$/gm, '')
-    .replace(/^\s*export\s+default\s+/gm, '');
+const PROJECT_STORAGE_KEY = (roomId) => `reactFiles_${roomId}`;
 
-  const trimmed = withoutImports.trim();
-  const runtimePrelude = `const {
-  Fragment,
-  useCallback,
-  useContext,
-  useDebugValue,
-  useDeferredValue,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useLayoutEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  useTransition
-} = React;
-const { createRoot } = ReactDOM;`;
+const getLegacyStarterProject = (react, reactCss) => legacyToProjectFiles(
+  getStarterReactCode(react || DEFAULT_REACT_CODE),
+  getStarterCssCode(reactCss || DEFAULT_CSS_CODE),
+);
 
-  if (!trimmed) {
-    return `${runtimePrelude}\nfunction App() { return <div />; }\ncreateRoot(document.getElementById('root')).render(<App />);`;
+// Room code → project files. New rooms store `reactFiles`; older rooms only have
+// the single `react` + `reactCss` fields, which are converted once.
+const projectFromRoomCode = (code = {}) => {
+  const stored = parseProjectFiles(code.reactFiles);
+  if (hasProjectFiles(stored)) {
+    return { files: stored, converted: false };
   }
-
-  const hasRenderCall = /ReactDOM\.createRoot|ReactDOM\.render|createRoot\s*\(/.test(trimmed);
-
-  if (hasRenderCall) {
-    return `${runtimePrelude}\n${trimmed}`;
-  }
-
-  return `${runtimePrelude}\n${trimmed}\n\nconst __reactStudioRoot = createRoot(document.getElementById('root'));\n__reactStudioRoot.render(<App />);`;
+  return { files: getLegacyStarterProject(code.react, code.reactCss), converted: true };
 };
 
-const buildPreviewDocument = (reactCode, cssCode) => `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>React Studio Preview</title>
-    <style>
-      html, body, #root {
-        margin: 0;
-        min-height: 100%;
-      }
+const readCachedProject = (roomId) => {
+  try {
+    const cached = parseProjectFiles(localStorage.getItem(PROJECT_STORAGE_KEY(roomId)));
+    if (hasProjectFiles(cached)) return cached;
+  } catch {
+    /* ignore */
+  }
+  return getLegacyStarterProject(localStorage.getItem(`reactCode_${roomId}`), localStorage.getItem(`reactStudioCss_${roomId}`));
+};
 
-      body {
-        background: #020617;
-      }
-
-      ${cssCode}
-    </style>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script>
-      const emitMessage = (payload) => {
-        window.parent.postMessage({ source: 'react-studio-preview', ...payload }, '*');
-      };
-
-      const formatConsoleValue = (value) => {
-        if (typeof value === 'string') return value;
-        try {
-          return JSON.stringify(value, null, 2);
-        } catch (error) {
-          return String(value);
-        }
-      };
-
-      ['log', 'warn', 'error', 'info'].forEach((method) => {
-        const original = console[method];
-        console[method] = (...args) => {
-          emitMessage({
-            type: method === 'log' ? 'console' : method,
-            payload: args.map(formatConsoleValue).join(' ')
-          });
-          original.apply(console, args);
-        };
-      });
-
-      window.addEventListener('error', (event) => {
-        emitMessage({
-          type: 'runtime-error',
-          payload: event.message
-        });
-      });
-
-      window.addEventListener('unhandledrejection', (event) => {
-        emitMessage({
-          type: 'runtime-error',
-          payload: event.reason?.message || String(event.reason)
-        });
-      });
-
-      emitMessage({
-        type: 'status',
-        payload: 'Preview refreshed successfully.'
-      });
-    </script>
-    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
-    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
-    <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script type="text/babel" data-presets="react">
-      ${normalizeReactSource(reactCode)}
-    </script>
-  </body>
-</html>`;
+const writeCachedProject = (roomId, files) => {
+  try {
+    localStorage.setItem(PROJECT_STORAGE_KEY(roomId), serializeProjectFiles(files));
+  } catch {
+    // Large projects can exceed localStorage quota; the server copy is the source of truth.
+  }
+};
 
 const ReactStudioPage = () => {
   const socketReactRef = useRef(null);
@@ -528,10 +480,9 @@ const ReactStudioPage = () => {
     () => [socketReactRef, socketCssRef],
     [socketReactRef, socketCssRef],
   );
-  const codeRef = useRef({ react: '', reactCss: '' });
   const iframeRef = useRef(null);
   const roomLoadedRef = useRef(false);
-  const latestCodeRef = useRef({ react: '', reactCss: '' });
+  const dragDepthRef = useRef(0);
 
   const { roomId } = useParams();
   const location = useLocation();
@@ -545,8 +496,11 @@ const ReactStudioPage = () => {
   const userRoleRef = useRef(initialRoleRef.current);
   const isSpectator = userRole === 'spectator';
 
-  const [reactCode, setReactCode] = useState(() => getStarterReactCode(localStorage.getItem(`reactCode_${roomId}`) || DEFAULT_REACT_CODE));
-  const [cssCode, setCssCode] = useState(() => getStarterCssCode(localStorage.getItem(`reactStudioCss_${roomId}`) || DEFAULT_CSS_CODE));
+  const [files, setFiles] = useState(() => readCachedProject(roomId));
+  const filesRef = useRef(files);
+  const [activePath, setActivePath] = useState(() => findDefaultOpenFile(filesRef.current));
+  const [isDraggingProject, setIsDraggingProject] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const [clients, setClients] = useState([]);
   const [pendingClients, setPendingClients] = useState([]);
   const [socketsReady, setSocketsReady] = useState(false);
@@ -556,10 +510,6 @@ const ReactStudioPage = () => {
   const [roomLoadRetryKey, setRoomLoadRetryKey] = useState(0);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [Colaps] = useState(false);
-  const [collapseEditor, setCollapseEditor] = useState({
-    react: false,
-    css: false,
-  });
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [hasUnreadChatMessage, setHasUnreadChatMessage] = useState(false);
   const [activeTab, setActiveTab] = useState('preview');
@@ -574,7 +524,6 @@ const ReactStudioPage = () => {
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [isInviteSending, setIsInviteSending] = useState(false);
-  const reactEditorMode = useMemo(() => ({ name: 'javascript', json: false, jsx: true }), []);
 
   useEffect(() => {
     if (isChatOpen) {
@@ -582,32 +531,40 @@ const ReactStudioPage = () => {
     }
   }, [isChatOpen]);
 
-  const applyRoomCode = (nextCode = {}) => {
-    const nextReact = nextCode.react || DEFAULT_REACT_CODE;
-    const nextCss = nextCode.reactCss || DEFAULT_CSS_CODE;
+  useEffect(() => {
+    filesRef.current = files;
+    writeCachedProject(roomId, files);
+  }, [files, roomId]);
 
-    codeRef.current.react = nextReact;
-    codeRef.current.reactCss = nextCss;
-    latestCodeRef.current = {
-      react: nextReact,
-      reactCss: nextCss,
-    };
+  // Keep an open file selected when files are added, renamed or removed.
+  useEffect(() => {
+    if (!activePath || files[activePath] === undefined || isFolderKey(activePath)) {
+      setActivePath(findDefaultOpenFile(files));
+    }
+  }, [activePath, files]);
 
-    setReactCode(nextReact);
-    setCssCode(nextCss);
+  const applyProjectFiles = (nextFiles) => {
+    filesRef.current = nextFiles;
+    setFiles(nextFiles);
   };
 
-  useEffect(() => {
-    localStorage.setItem(`reactCode_${roomId}`, reactCode);
-    codeRef.current.react = reactCode;
-    latestCodeRef.current.react = reactCode;
-  }, [reactCode, roomId]);
+  const applyRoomCode = (nextCode = {}) => {
+    applyProjectFiles(projectFromRoomCode(nextCode).files);
+  };
 
-  useEffect(() => {
-    localStorage.setItem(`reactStudioCss_${roomId}`, cssCode);
-    codeRef.current.reactCss = cssCode;
-    latestCodeRef.current.reactCss = cssCode;
-  }, [cssCode, roomId]);
+  // Sends the whole project (structure changes: add, delete, rename, import).
+  const broadcastProject = (nextFiles) => {
+    socketReactRef.current?.emit(ACTIONS.CODE_CHANGE, {
+      roomId,
+      code: serializeProjectFiles(nextFiles),
+      editorType: PROJECT_EDITOR_TYPE,
+    });
+  };
+
+  const commitProjectChange = (nextFiles) => {
+    applyProjectFiles(nextFiles);
+    broadcastProject(nextFiles);
+  };
 
   useEffect(() => {
     userRoleRef.current = userRole;
@@ -634,22 +591,15 @@ const ReactStudioPage = () => {
         }
 
         const nextCode = room.code || {};
-        const nextReact = getStarterReactCode(nextCode.react || DEFAULT_REACT_CODE);
-        const nextCss = getStarterCssCode(nextCode.reactCss || DEFAULT_CSS_CODE);
+        const { files: nextFiles, converted } = projectFromRoomCode(nextCode);
 
-        applyRoomCode({
-          react: nextReact,
-          reactCss: nextCss,
-        });
+        applyProjectFiles(nextFiles);
+        setActivePath(findDefaultOpenFile(nextFiles));
         roomLoadedRef.current = true;
 
-        if (nextReact !== nextCode.react || nextCss !== nextCode.reactCss) {
+        if (converted) {
           await updateRoom(roomId, {
-            code: {
-              ...nextCode,
-              react: nextReact,
-              reactCss: nextCss,
-            },
+            code: { reactFiles: serializeProjectFiles(nextFiles) },
           });
         }
       } catch (error) {
@@ -698,10 +648,7 @@ const ReactStudioPage = () => {
       try {
         await updateRoom(roomId, {
           lastOpenedAt: new Date().toISOString(),
-          code: {
-            react: reactCode,
-            reactCss: cssCode,
-          },
+          code: { reactFiles: serializeProjectFiles(files) },
         });
       } catch (error) {
         console.error('Failed to persist React room', error);
@@ -709,7 +656,7 @@ const ReactStudioPage = () => {
     }, 900);
 
     return () => clearTimeout(timeout);
-  }, [cssCode, reactCode, roomId]);
+  }, [files, roomId]);
 
   useEffect(() => {
     const flushRoomState = async () => {
@@ -720,10 +667,7 @@ const ReactStudioPage = () => {
       try {
         await updateRoom(roomId, {
           lastOpenedAt: new Date().toISOString(),
-          code: {
-            react: latestCodeRef.current.react,
-            reactCss: latestCodeRef.current.reactCss,
-          },
+          code: { reactFiles: serializeProjectFiles(filesRef.current) },
         });
       } catch (error) {
         console.error('Failed to flush React room state on exit', error);
@@ -749,6 +693,7 @@ const ReactStudioPage = () => {
 
     let cancelled = false;
 
+    // The second socket only carries presence (cursors / pointers) now.
     const initSecondarySocket = async () => {
       if (socketCssRef.current) {
         setSocketsReady(true);
@@ -767,21 +712,33 @@ const ReactStudioPage = () => {
       };
 
       socketCssRef.current.on('connect_error', handleErrors);
-      socketCssRef.current.on(ACTIONS.SYNC_CODE, (payload) => {
-        if (payload?.editorType === 'react-css' && typeof payload?.code === 'string') {
-          codeRef.current.reactCss = payload.code;
-          setCssCode(payload.code);
-        }
-      });
-      socketCssRef.current.on(ACTIONS.CODE_CHANGE, (payload) => {
-        if (payload?.editorType === 'react-css' && typeof payload?.code === 'string') {
-          setCssCode(payload.code);
-        }
-      });
 
       const joinPayload = { roomId, username, role: userRoleRef.current, participantId: participantIdRef.current, userId: user?.id || null };
       socketCssRef.current.emit(ACTIONS.JOIN, joinPayload);
       setSocketsReady(true);
+    };
+
+    const handleIncomingProjectCode = (payload) => {
+      const editorType = payload?.editorType || '';
+      if (typeof payload?.code !== 'string') {
+        return;
+      }
+
+      if (editorType === PROJECT_EDITOR_TYPE) {
+        const incoming = parseProjectFiles(payload.code);
+        if (incoming) {
+          applyProjectFiles(incoming);
+        }
+        return;
+      }
+
+      if (editorType.startsWith(FILE_EDITOR_PREFIX)) {
+        const path = editorType.slice(FILE_EDITOR_PREFIX.length);
+        if (filesRef.current[path] === payload.code) {
+          return;
+        }
+        applyProjectFiles({ ...filesRef.current, [path]: payload.code });
+      }
     };
 
     const initAll = async () => {
@@ -826,9 +783,14 @@ const ReactStudioPage = () => {
             await initSecondarySocket();
           }
 
-          socketReactRef.current.emit(ACTIONS.SYNC_CODE, { code: codeRef.current.react, socketId, participantId, editorType: 'react' });
-          if (socketCssRef.current) {
-            socketCssRef.current.emit(ACTIONS.SYNC_CODE, { code: codeRef.current.reactCss, socketId, participantId, editorType: 'react-css' });
+          // Hand the newcomer the full project.
+          if (socketId && socketId !== socketReactRef.current?.id) {
+            socketReactRef.current.emit(ACTIONS.SYNC_CODE, {
+              code: serializeProjectFiles(filesRef.current),
+              socketId,
+              participantId,
+              editorType: PROJECT_EDITOR_TYPE,
+            });
           }
         });
 
@@ -855,18 +817,9 @@ const ReactStudioPage = () => {
           toast.success(`${changedUsername} is now an ${role}.`);
         });
 
-        socketReactRef.current.on(ACTIONS.SYNC_CODE, (payload) => {
-          if (payload?.editorType === 'react' && typeof payload?.code === 'string') {
-            codeRef.current.react = payload.code;
-            setReactCode(payload.code);
-          }
-        });
-
-        socketReactRef.current.on(ACTIONS.CODE_CHANGE, (payload) => {
-          if (payload?.editorType === 'react' && typeof payload?.code === 'string') {
-            setReactCode(payload.code);
-          }
-        });
+        socketReactRef.current.on(ACTIONS.SYNC_CODE, handleIncomingProjectCode);
+        socketReactRef.current.on(ACTIONS.CODE_CHANGE, handleIncomingProjectCode);
+        listenForAgentActivity(socketReactRef.current);
       } catch (err) {
         console.error('Failed to init sockets', err);
         toast.error('Failed to connect to collaboration servers.');
@@ -902,8 +855,11 @@ const ReactStudioPage = () => {
         status: '[status]',
       };
 
+      // Forward to the server so connected AI agents can read the preview's output.
+      socketReactRef.current?.emit('preview-log', { roomId, type: event.data.type, payload: event.data.payload });
+
       const nextLine = `${prefixMap[event.data.type] || '[preview]'} ${event.data.payload}`;
-      setConsoleLines((current) => [...current.slice(-24), nextLine]);
+      setConsoleLines((current) => [...current.slice(-49), nextLine]);
 
       if (event.data.type === 'runtime-error' || event.data.type === 'error') {
         setActiveTab('terminal');
@@ -912,13 +868,152 @@ const ReactStudioPage = () => {
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, []);
+  }, [roomId]);
 
-  const previewDocument = useMemo(() => buildPreviewDocument(reactCode, cssCode), [reactCode, cssCode]);
+  // Rebuild the preview shortly after typing stops instead of on every keystroke.
+  const [previewFiles, setPreviewFiles] = useState(files);
+  useEffect(() => {
+    const timeout = setTimeout(() => setPreviewFiles(files), 450);
+    return () => clearTimeout(timeout);
+  }, [files]);
+
+  const previewDocument = useMemo(() => buildProjectPreviewDocument(previewFiles), [previewFiles]);
 
   useEffect(() => {
     setConsoleLines(['Preview rebuilding...']);
   }, [previewDocument]);
+
+  // ---------- file operations ----------
+
+  const updateActiveFile = (path, content) => {
+    if (filesRef.current[path] === content) {
+      return;
+    }
+    applyProjectFiles({ ...filesRef.current, [path]: content });
+  };
+
+  const createFile = (path) => {
+    if (pathExists(filesRef.current, path)) {
+      toast.error(`${path} already exists.`);
+      return;
+    }
+    const next = { ...filesRef.current, [path]: '' };
+    delete next[`${getParentPath(path)}/`];
+    commitProjectChange(next);
+    setActivePath(path);
+  };
+
+  const createFolder = (path) => {
+    if (pathExists(filesRef.current, path)) {
+      toast.error(`${path} already exists.`);
+      return;
+    }
+    const next = { ...filesRef.current, [`${path}/`]: '' };
+    delete next[`${getParentPath(path)}/`];
+    commitProjectChange(next);
+  };
+
+  const renamePath = (fromPath, toPath) => {
+    if (fromPath === toPath) {
+      return;
+    }
+    if (pathExists(filesRef.current, toPath)) {
+      toast.error(`${toPath} already exists.`);
+      return;
+    }
+    const isFolder = filesRef.current[fromPath] === undefined;
+    const next = isFolder && filesRef.current[`${fromPath}/`] !== undefined
+      ? renamePathInFiles(renamePathInFiles(filesRef.current, `${fromPath}/`, `${toPath}/`), fromPath, toPath)
+      : renamePathInFiles(filesRef.current, fromPath, toPath);
+    commitProjectChange(next);
+
+    if (activePath === fromPath) {
+      setActivePath(toPath);
+    } else if (activePath?.startsWith(`${fromPath}/`)) {
+      setActivePath(`${toPath}/${activePath.slice(fromPath.length + 1)}`);
+    }
+  };
+
+  const deletePath = (path, isFolder) => {
+    const label = isFolder ? `the folder "${path}" and everything in it` : `"${path}"`;
+    // eslint-disable-next-line no-alert
+    if (!window.confirm(`Delete ${label}?`)) {
+      return;
+    }
+    commitProjectChange(deletePathFromFiles(filesRef.current, path));
+  };
+
+  const importProject = async (readProject) => {
+    if (isSpectator) {
+      toast.error('Spectators cannot import projects.');
+      return;
+    }
+
+    setIsImporting(true);
+    const loadingToast = toast.loading('Reading project files...');
+
+    try {
+      const result = await readProject();
+      toast.dismiss(loadingToast);
+
+      if (!hasProjectFiles(result.files)) {
+        toast.error('No source files found. node_modules, build output and .env files are skipped.');
+        return;
+      }
+
+      if (!findEntryFile(result.files)) {
+        toast('No src/index or src/main file found — the preview needs one to run.', { icon: '⚠️' });
+      }
+
+      const fileCount = Object.keys(result.files).length;
+      // eslint-disable-next-line no-alert
+      if (hasProjectFiles(filesRef.current) && !window.confirm(`Replace the current project with ${fileCount} imported files?`)) {
+        return;
+      }
+
+      commitProjectChange(result.files);
+      setActivePath(findDefaultOpenFile(result.files));
+      toast.success(describeImport(result), { duration: 6000 });
+    } catch (error) {
+      toast.dismiss(loadingToast);
+      console.error('Project import failed', error);
+      toast.error('Could not read that folder. Try the import button instead.');
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const dropHandlers = isSpectator ? {} : {
+    onDragEnter: (event) => {
+      if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return;
+      event.preventDefault();
+      dragDepthRef.current += 1;
+      setIsDraggingProject(true);
+    },
+    onDragOver: (event) => {
+      if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    },
+    onDragLeave: () => {
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setIsDraggingProject(false);
+    },
+    onDrop: (event) => {
+      if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return;
+      event.preventDefault();
+      dragDepthRef.current = 0;
+      setIsDraggingProject(false);
+      // DataTransfer items are only readable synchronously inside the drop event.
+      const { dataTransfer } = event;
+      const entries = Array.from(dataTransfer.items || []).map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
+      const snapshot = {
+        items: entries.map((entry) => ({ webkitGetAsEntry: () => entry })),
+        files: Array.from(dataTransfer.files || []),
+      };
+      importProject(() => readDroppedProject(snapshot));
+    },
+  };
 
   const isLeader = clients.some((client) => client.participantId === participantIdRef.current && client.isLeader);
 
@@ -965,8 +1060,7 @@ const ReactStudioPage = () => {
         message: nextMessage,
         authorName: username,
         code: {
-          react: latestCodeRef.current.react,
-          reactCss: latestCodeRef.current.reactCss,
+          reactFiles: serializeProjectFiles(filesRef.current),
         },
       };
 
@@ -990,21 +1084,7 @@ const ReactStudioPage = () => {
       applyRoomCode(data.room.code || snapshot.code || {});
       setCurrentSnapshotId(snapshot.snapshotId);
 
-      if (socketReactRef.current) {
-        socketReactRef.current.emit(ACTIONS.CODE_CHANGE, {
-          roomId,
-          code: data.room.code?.react || snapshot.code?.react || '',
-          editorType: 'react',
-        });
-      }
-
-      if (socketCssRef.current) {
-        socketCssRef.current.emit(ACTIONS.CODE_CHANGE, {
-          roomId,
-          code: data.room.code?.reactCss || snapshot.code?.reactCss || '',
-          editorType: 'react-css',
-        });
-      }
+      broadcastProject(filesRef.current);
 
       toast.success(`Checked out "${snapshot.message}".`);
     } catch (error) {
@@ -1055,6 +1135,7 @@ const ReactStudioPage = () => {
   const leaveRoom = () => {
     localStorage.removeItem(`reactCode_${roomId}`);
     localStorage.removeItem(`reactStudioCss_${roomId}`);
+    localStorage.removeItem(PROJECT_STORAGE_KEY(roomId));
     navigate('/');
   };
 
@@ -1082,61 +1163,19 @@ const ReactStudioPage = () => {
   }
 
   if (joinStatus !== 'approved') {
-    const isWaitingForHost = joinStatus === 'pending';
-
     return (
-      <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'linear-gradient(135deg, #0f172a 0%, #111827 55%, #1e293b 100%)',
-        padding: '24px',
-      }}>
-        <div style={{
-          width: '100%',
-          maxWidth: '520px',
-          background: 'rgba(15, 23, 42, 0.92)',
-          border: '1px solid rgba(148, 163, 184, 0.18)',
-          borderRadius: '24px',
-          padding: '32px',
-          color: '#e2e8f0',
-          boxShadow: '0 24px 80px rgba(15, 23, 42, 0.45)',
-        }}>
-          <div style={{
-            width: '56px',
-            height: '56px',
-            borderRadius: '18px',
-            background: isWaitingForHost ? 'rgba(59, 130, 246, 0.18)' : 'rgba(16, 185, 129, 0.18)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginBottom: '20px',
-          }}>
-            <UserPlus size={24} color={isWaitingForHost ? '#60a5fa' : '#34d399'} />
-          </div>
-          <h1 style={{ margin: 0, fontSize: '28px', lineHeight: 1.2 }}>
-            {isWaitingForHost ? 'Waiting for the room leader' : 'Joining room'}
-          </h1>
-          <p style={{ margin: '14px 0 0', color: '#94a3b8', lineHeight: 1.6 }}>
-            {isWaitingForHost
-              ? `${username}, your request to join room ${roomId} has been sent. The room leader needs to admit you before the React studio opens.`
-              : `Connecting you to room ${roomId}. This should only take a moment.`}
-          </p>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={leaveRoom}
-            style={{ marginTop: '24px', width: '100%' }}
-          >
-            Cancel And Go Back
-          </button>
-        </div>
-      </div>
+      <RoomWaitingScreen
+        isWaitingForHost={joinStatus === 'pending'}
+        username={username}
+        roomId={roomId}
+        roomLabel="React Studio"
+        onCancel={leaveRoom}
+      />
     );
   }
 
-  const visibleEditors = Object.values(collapseEditor).filter((collapsed) => !collapsed).length;
+  const activeContent = activePath ? files[activePath] : undefined;
+  const activeIsAsset = isDataUrl(activeContent);
   const formatSnapshotTime = (timestamp) => {
     const created = new Date(timestamp).getTime();
     const diffMinutes = Math.max(1, Math.floor((Date.now() - created) / 60000));
@@ -1156,6 +1195,21 @@ const ReactStudioPage = () => {
   return (
     <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''}`}>
       <EditorSidebar
+        roomLabel="React Studio"
+        filesPanel={(
+          <ProjectFileTree
+            embedded
+            files={files}
+            activePath={activePath}
+            readOnly={isSpectator || isImporting}
+            onOpenFile={setActivePath}
+            onCreateFile={createFile}
+            onCreateFolder={createFolder}
+            onRenamePath={renamePath}
+            onDeletePath={deletePath}
+            onImportFileList={(fileList) => importProject(() => readFileListProject(fileList))}
+          />
+        )}
         isCollapsed={isCollapsed}
         onToggleCollapsed={() => setIsCollapsed((prev) => !prev)}
         roomId={roomId}
@@ -1175,7 +1229,7 @@ const ReactStudioPage = () => {
       <div className="workspacePane">
         <EditorTopbar
           roomId={roomId}
-          eyebrow="Collaborative React Workspace"
+          eyebrow="React Studio"
           onOpenHistory={() => setIsHistoryOpen(true)}
           onOpenInvite={openInviteModal}
           clients={clients}
@@ -1184,95 +1238,60 @@ const ReactStudioPage = () => {
         />
 
         <LiveMousePointers socketRefs={presenceSocketRefs} roomId={roomId} username={username}>
-        <div className="editorWrap">
+        <div className="editorWrap" style={{ position: 'relative' }} {...dropHandlers}>
+          <div className="projectWorkspace">
           <div className="editorholder">
-            {!collapseEditor.react && (
-              <div style={{ flex: visibleEditors > 0 ? '1 1 0' : '0 0 auto' }} className="editorContainer">
-                <div className="editorHeader">
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Code2 size={16} color="#67e8f9" /> React JSX</span>
-                  <button className="collapse-editor-btn" onClick={() => setCollapseEditor((prev) => ({ ...prev, react: true }))}><ChevronUp size={18} /></button>
+            <div className="editorContainer editorContainer--fill">
+              <div className="editorHeader">
+                <span className="editorHeaderTitle">
+                  <Code2 size={14} />
+                  <span className="projectEditorPath">{activePath || 'No file open'}</span>
+                </span>
+              </div>
+              {socketsReady && activePath && activeContent !== undefined && (activeIsAsset ? (
+                <div className="projectAssetPreview">
+                  <img src={activeContent} alt={activePath} />
                 </div>
-                {socketsReady && (
-                  <CollaborativeCodeEditor
-                    socketRef={socketReactRef}
-                    roomId={roomId}
-                    username={username}
-                    value={reactCode}
-                    readOnly={isSpectator}
-                    editorType="react"
-                    mode={reactEditorMode}
-                    enableCloseTags
-                    enableCloseBrackets
-                    onCodeChange={setReactCode}
-                  />
-                )}
-              </div>
-            )}
-            {collapseEditor.react && (
-              <div className="collapsed-tab" onClick={() => setCollapseEditor((prev) => ({ ...prev, react: false }))}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Code2 size={16} color="#67e8f9" /> React</span> <ChevronDown size={18} />
-              </div>
-            )}
-
-            {!collapseEditor.css && (
-              <div style={{ flex: visibleEditors > 0 ? '1 1 0' : '0 0 auto' }} className="editorContainer">
-                <div className="editorHeader">
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Code2 size={16} color="#3b82f6" /> CSS</span>
-                  <button className="collapse-editor-btn" onClick={() => setCollapseEditor((prev) => ({ ...prev, css: true }))}><ChevronUp size={18} /></button>
-                </div>
-                {socketsReady && (
-                  <CollaborativeCodeEditor
-                    socketRef={socketCssRef}
-                    roomId={roomId}
-                    username={username}
-                    value={cssCode}
-                    readOnly={isSpectator}
-                    editorType="react-css"
-                    mode="css"
-                    enableCloseBrackets
-                    onCodeChange={setCssCode}
-                  />
-                )}
-              </div>
-            )}
-            {collapseEditor.css && (
-              <div className="collapsed-tab" onClick={() => setCollapseEditor((prev) => ({ ...prev, css: false }))}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Code2 size={16} color="#3b82f6" /> CSS</span> <ChevronDown size={18} />
-              </div>
-            )}
+              ) : (
+                <CollaborativeCodeEditor
+                  key={activePath}
+                  socketRef={socketReactRef}
+                  roomId={roomId}
+                  username={username}
+                  value={activeContent}
+                  readOnly={isSpectator}
+                  editorType={`${FILE_EDITOR_PREFIX}${activePath}`}
+                  mode={languageForPath(activePath)}
+                  onCodeChange={(code) => updateActiveFile(activePath, code)}
+                />
+              ))}
+            </div>
+          </div>
           </div>
 
+          {isDraggingProject && (
+            <div className="projectDropOverlay">
+              <FolderUp size={34} />
+              <strong>Drop your React project folder</strong>
+              <span>node_modules, build output and .env files are skipped automatically.</span>
+            </div>
+          )}
+
           <div className={`previwcolapsstyle ${Colaps ? 'collapsed' : ''}`}>
-            <h3 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-              <div style={{ display: 'flex', gap: '16px' }}>
-                <button
-                  onClick={() => setActiveTab('preview')}
-                  style={{ background: 'none', border: 'none', color: activeTab === 'preview' ? '#fff' : '#6272a4', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold' }}
-                >
-                  <LayoutTemplate size={18} /> Live Preview
-                </button>
-                <button
-                  onClick={() => setActiveTab('terminal')}
-                  style={{ background: 'none', border: 'none', color: activeTab === 'terminal' ? '#fff' : '#6272a4', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold' }}
-                >
-                  <TerminalSquare size={18} /> Console
-                </button>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#94a3b8', fontSize: '12px', fontWeight: 700 }}>
-                <Code2 size={14} /> Live React
-              </div>
-            </h3>
+            <PreviewPanelHeader activeTab={activeTab} onTabChange={setActiveTab}>
+              <span className="previewPanelHint">Live</span>
+            </PreviewPanelHeader>
             {!Colaps && activeTab === 'preview' && (
               <iframe
                 ref={iframeRef}
                 title="React Live Preview"
-                style={{ width: '100%', height: 'calc(100% - 50px)', border: 'none', backgroundColor: '#fff' }}
+                className="previewFrame"
                 srcDoc={previewDocument}
                 sandbox="allow-scripts"
               />
             )}
             {!Colaps && activeTab === 'terminal' && (
-              <div style={{ padding: '16px', backgroundColor: '#1e1e2e', color: '#f8f8f2', fontFamily: 'monospace', height: 'calc(100% - 50px)', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+              <div className="previewConsole">
                 {consoleLines.join('\n')}
               </div>
             )}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink } from '../icons';
 import { getCommunityProjectDetail } from '../utils/communityApi';
 import { getCommunityPreviewSrcDoc } from '../utils/communityPreview';
 

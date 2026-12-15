@@ -1,56 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Copy, Eye, History, LogOut, MessageSquare, PencilLine } from 'lucide-react';
+import { Copy, Eye, History, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, PencilLine } from '../icons';
 import Client from './Client';
 
-const joinRequestShellStyle = {
-  marginBottom: '10px',
-  padding: '10px 12px',
-  borderRadius: '14px',
-  background: 'rgba(59, 130, 246, 0.08)',
-  border: '1px solid rgba(96, 165, 250, 0.18)',
-};
-
-const joinRequestTitleStyle = {
-  margin: 0,
-  fontSize: '11px',
-  fontWeight: 700,
-  color: '#bfdbfe',
-  textTransform: 'uppercase',
-  letterSpacing: '0.08em',
-};
-
-const joinRequestCardStyle = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '8px',
-  padding: '8px 10px',
-  borderRadius: '12px',
-  background: 'rgba(15, 23, 42, 0.72)',
-};
-
-const joinRequestButtonStyle = {
-  width: 'auto',
-  padding: '7px 10px',
-  fontSize: '0.78rem',
-};
-
-const unreadDotStyle = {
-  position: 'absolute',
-  top: '8px',
-  right: '10px',
-  width: '10px',
-  height: '10px',
-  borderRadius: '999px',
-  background: '#ef4444',
-  boxShadow: '0 0 0 3px rgba(239, 68, 68, 0.18)',
-};
-
+// Left panel of every room, laid out like a design tool's layers panel:
+// header (brand + room), optional Files / People tabs, then actions.
 const EditorSidebar = ({
   isCollapsed,
   onToggleCollapsed,
   roomId,
+  roomLabel = 'Room',
   isSpectator,
   isLeader,
   pendingClients = [],
@@ -62,105 +21,131 @@ const EditorSidebar = ({
   onOpenHistory,
   onAdmitParticipant,
   onToggleRole,
+  filesPanel = null,
 }) => {
-  return (
-    <aside className={`aside ${isCollapsed ? 'collapsed' : ''}`} style={{ height: '100vh' }}>
-      <button className="toggle-btn" onClick={onToggleCollapsed}>
-        {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-      </button>
-      <div className="asideInner">
-        <div className="logo">
-          <img src="/logo-dark.png" alt="logo" />
-          {!isCollapsed && <h2>Kódikos</h2>}
-        </div>
-        {!isCollapsed && (
-          <div className="roomMeta">
-            <p className="roomIdLabel">Room ID</p>
-            <p className="roomIdValue">{roomId}</p>
-            <div className={`rolePill ${isSpectator ? 'spectator' : ''}`}>
-              {isSpectator ? <Eye size={14} /> : <PencilLine size={14} />}
-              <span>{isSpectator ? 'Spectator Mode' : 'Editor Mode'}</span>
-            </div>
-            {isLeader ? <p className="leaderHint">You can switch members between spectator and editor at any time.</p> : null}
-          </div>
-        )}
-        {!isCollapsed && isLeader && pendingClients.length > 0 && (
-          <div style={joinRequestShellStyle}>
-            <p style={joinRequestTitleStyle}>Join Requests</p>
-            <div style={{ marginTop: '12px', display: 'grid', gap: '10px' }}>
-              {pendingClients.map((client) => (
-                <div key={client.participantId} style={joinRequestCardStyle}>
-                  <div>
-                    <p style={{ margin: 0, color: '#e2e8f0', fontWeight: 600 }}>{client.username}</p>
-                    <p style={{ margin: '4px 0 0', color: '#94a3b8', fontSize: '12px' }}>
-                      Wants to join as {client.role === 'spectator' ? 'spectator' : 'editor'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={() => onAdmitParticipant(client.participantId)}
-                    style={joinRequestButtonStyle}
-                  >
-                    Admit
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-        {!isCollapsed && (
-          <div className="clientList" style={{ padding: '8px 0' }}>
-            <AnimatePresence>
-              {clients.map((client) => (
-                <Client
-                  key={client.socketId}
-                  username={client.username}
-                  role={client.role}
-                  isLeader={client.isLeader}
-                  canManageRole={isLeader && !client.isLeader}
-                  onToggleRole={() => onToggleRole(client)}
-                />
-              ))}
-            </AnimatePresence>
-          </div>
-        )}
-        <div className="actionButtons">
-          {!isCollapsed && (
-            <button
-              className="btn-primary"
-              style={{ position: 'relative' }}
-              onClick={onOpenChat}
-            >
-              <MessageSquare size={16} /> Chat
-              {hasUnreadChatMessage ? <span style={unreadDotStyle} /> : null}
-            </button>
-          )}
-          {!isCollapsed && (
-            <button className="btn-primary copyBtn" onClick={onCopyInvite}>
-              <Copy size={16} /> Copy Invite
-            </button>
-          )}
-          <button className={`btn-primary LeaveBtn ${isCollapsed ? 'collapsed-btn' : ''}`} onClick={onLeaveRoom}>
-            <LogOut size={16} /> {!isCollapsed && 'Leave'}
-          </button>
-        </div>
-      </div>
-      {isCollapsed && (
+  const [tab, setTab] = useState(filesPanel ? 'files' : 'people');
+  const activeTab = filesPanel ? tab : 'people';
+  const peopleCount = clients.length + (isLeader ? pendingClients.length : 0);
+
+  if (isCollapsed) {
+    return (
+      <aside className="aside collapsed" aria-label="Room panel">
         <div className="collapsedSidebarRail">
-          <button
-            type="button"
-            className="collapsedRailBtn"
-            onClick={onOpenHistory}
-            title="Open history"
-          >
+          <button type="button" className="railBtn" onClick={onToggleCollapsed} title="Expand panel">
+            <PanelLeftOpen size={16} />
+          </button>
+          <img className="railLogo" src="/logo-dark.png" alt="Kódikos" />
+          <button type="button" className="railBtn" onClick={onOpenChat} title="Chat">
+            <MessageSquare size={16} />
+            {hasUnreadChatMessage ? <span className="unreadDot" /> : null}
+          </button>
+          <button type="button" className="railBtn" onClick={onOpenHistory} title="History">
             <History size={16} />
           </button>
-          <button className="btn-primary LeaveBtn collapsed-btn" onClick={onLeaveRoom}>
+          <button type="button" className="railBtn railBtn--danger" onClick={onLeaveRoom} title="Leave room">
             <LogOut size={16} />
           </button>
         </div>
-      )}
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="aside" aria-label="Room panel">
+      <div className="asideInner">
+        <header className="panelHeader">
+          <div className="logo">
+            <img src="/logo-dark.png" alt="" />
+            <h2>Kódikos</h2>
+          </div>
+          <button type="button" className="iconBtn" onClick={onToggleCollapsed} title="Collapse panel">
+            <PanelLeftClose size={16} />
+          </button>
+        </header>
+
+        <div className="roomMeta">
+          <p className="roomIdLabel">{roomLabel}</p>
+          <button
+            type="button"
+            className="roomIdValue"
+            title="Copy room ID"
+            onClick={() => navigator.clipboard?.writeText(roomId)}
+          >
+            {roomId}
+          </button>
+          <span className={`rolePill ${isSpectator ? 'spectator' : ''}`}>
+            {isSpectator ? <Eye size={12} /> : <PencilLine size={12} />}
+            {isSpectator ? 'Viewing' : 'Editing'}
+          </span>
+        </div>
+
+        {filesPanel ? (
+          <div className="panelTabs" role="tablist">
+            <button type="button" role="tab" aria-selected={activeTab === 'files'} className={activeTab === 'files' ? 'active' : ''} onClick={() => setTab('files')}>
+              Files
+            </button>
+            <button type="button" role="tab" aria-selected={activeTab === 'people'} className={activeTab === 'people' ? 'active' : ''} onClick={() => setTab('people')}>
+              People
+              <span className="panelTabCount">{peopleCount}</span>
+            </button>
+          </div>
+        ) : (
+          <p className="panelSectionLabel">People · {peopleCount}</p>
+        )}
+
+        <div className="panelBody">
+          {activeTab === 'files' ? filesPanel : (
+            <>
+              {isLeader && pendingClients.length > 0 && (
+                <section className="joinRequests" aria-label="Join requests">
+                  <p className="joinRequestsTitle">Waiting to join</p>
+                  {pendingClients.map((client) => (
+                    <div key={client.participantId} className="joinRequestRow">
+                      <div>
+                        <p className="joinRequestName">{client.username}</p>
+                        <p className="joinRequestRole">as {client.role === 'spectator' ? 'viewer' : 'editor'}</p>
+                      </div>
+                      <button type="button" className="btn-primary joinRequestBtn" onClick={() => onAdmitParticipant(client.participantId)}>
+                        Admit
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              )}
+
+              <div className="clientList">
+                <AnimatePresence>
+                  {clients.map((client) => (
+                    <Client
+                      key={client.socketId}
+                      username={client.username}
+                      role={client.role}
+                      isLeader={client.isLeader}
+                      canManageRole={isLeader && !client.isLeader}
+                      onToggleRole={() => onToggleRole(client)}
+                    />
+                  ))}
+                </AnimatePresence>
+              </div>
+
+              {isLeader ? <p className="leaderHint">As leader you can switch people between editing and viewing.</p> : null}
+            </>
+          )}
+        </div>
+
+        <footer className="actionButtons">
+          <button type="button" className="panelAction" onClick={onOpenChat}>
+            <MessageSquare size={15} /> Chat
+            {hasUnreadChatMessage ? <span className="unreadDot" /> : null}
+          </button>
+          <button type="button" className="panelAction copyBtn" onClick={onCopyInvite}>
+            <Copy size={15} /> Copy link
+          </button>
+          <button type="button" className="panelAction LeaveBtn" onClick={onLeaveRoom} title="Leave room">
+            <LogOut size={15} /> Leave
+          </button>
+        </footer>
+      </div>
     </aside>
   );
 };

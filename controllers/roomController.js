@@ -883,6 +883,7 @@ const remixCommunityProject = async (req, res) => {
       css: sourceRoom.code?.css || '',
       react: sourceRoom.code?.react || '',
       reactCss: sourceRoom.code?.reactCss || '',
+      reactFiles: sourceRoom.code?.reactFiles || '',
       python: sourceRoom.code?.python || '',
       pythonInput: sourceRoom.code?.pythonInput || '',
       c: sourceRoom.code?.c || '',
@@ -1097,6 +1098,7 @@ const createRoomSnapshot = async (req, res) => {
       css: code.css || '',
       react: code.react || '',
       reactCss: code.reactCss || '',
+      reactFiles: typeof code.reactFiles === 'string' ? code.reactFiles : '',
       python: code.python || '',
       pythonInput: code.pythonInput || '',
       c: code.c || '',
@@ -1232,6 +1234,7 @@ const deleteRoom = async (req, res) => {
 };
 
 module.exports = {
+  getTemplateCode,
   createRoom,
   getUserRooms,
   getUserRoomAnalytics,

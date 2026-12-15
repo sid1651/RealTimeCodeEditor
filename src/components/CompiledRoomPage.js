@@ -10,7 +10,7 @@ import {
   Save,
   TerminalSquare,
   UserPlus as UserPlusIcon,
-} from 'lucide-react';
+} from '../icons';
 import ACTIONS from '../Actions';
 import Chat from './Chat';
 import CollaborativeCodeEditor from './CollaborativeCodeEditor';
@@ -18,6 +18,8 @@ import EditorSidebar from './EditorSidebar';
 import EditorTopbar from './EditorTopbar';
 import LiveMousePointers from './LiveMousePointers';
 import RoomCodeLoader from './RoomCodeLoader';
+import RoomWaitingScreen from './RoomWaitingScreen';
+import { listenForAgentActivity } from '../utils/agentActivity';
 import { useAuth } from '../context/AuthContext';
 import { initSocketJS } from '../socket';
 import { executeCode } from '../utils/executeApi';
@@ -474,6 +476,7 @@ const CompiledRoomPage = ({ language }) => {
           }
         });
 
+        listenForAgentActivity(socketRef.current);
         socketRef.current.on('code-output', ({ output: remoteOutput, username: remoteUsername, metadata }) => {
           const remoteText = remoteOutput || 'Execution finished with no output.';
           setOutput(`${remoteUsername || 'A collaborator'} ran ${config.label}:\n\n${remoteText}`);
@@ -764,27 +767,14 @@ const CompiledRoomPage = ({ language }) => {
   }
 
   if (joinStatus !== 'approved') {
-    const isWaitingForHost = joinStatus === 'pending';
-
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #0f172a 0%, #111827 55%, #1e293b 100%)', padding: '24px' }}>
-        <div style={{ width: '100%', maxWidth: '520px', background: 'rgba(15, 23, 42, 0.92)', border: '1px solid rgba(148, 163, 184, 0.18)', borderRadius: '24px', padding: '32px', color: '#e2e8f0', boxShadow: '0 24px 80px rgba(15, 23, 42, 0.45)' }}>
-          <div style={{ width: '56px', height: '56px', borderRadius: '18px', background: isWaitingForHost ? 'rgba(59, 130, 246, 0.18)' : 'rgba(16, 185, 129, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '20px' }}>
-            <UserPlusIcon size={24} color={isWaitingForHost ? '#60a5fa' : '#34d399'} />
-          </div>
-          <h1 style={{ margin: 0, fontSize: '28px', lineHeight: 1.2 }}>
-            {isWaitingForHost ? 'Waiting for the room leader' : 'Joining room'}
-          </h1>
-          <p style={{ margin: '14px 0 0', color: '#94a3b8', lineHeight: 1.6 }}>
-            {isWaitingForHost
-              ? `${username}, your request to join room ${roomId} has been sent. The room leader needs to admit you before the ${config.roomTitle} opens.`
-              : `Connecting you to room ${roomId}. This should only take a moment.`}
-          </p>
-          <button type="button" className="btn-primary" onClick={leaveRoom} style={{ marginTop: '24px', width: '100%' }}>
-            Cancel And Go Back
-          </button>
-        </div>
-      </div>
+      <RoomWaitingScreen
+        isWaitingForHost={joinStatus === 'pending'}
+        username={username}
+        roomId={roomId}
+        roomLabel={`${config.label} room`}
+        onCancel={leaveRoom}
+      />
     );
   }
 
@@ -794,6 +784,7 @@ const CompiledRoomPage = ({ language }) => {
   return (
     <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''}`}>
       <EditorSidebar
+        roomLabel={`${config.label} room`}
         isCollapsed={isCollapsed}
         onToggleCollapsed={() => setIsCollapsed((current) => !current)}
         roomId={roomId}
@@ -813,7 +804,7 @@ const CompiledRoomPage = ({ language }) => {
       <div className="workspacePane compiledWorkspacePane">
         <EditorTopbar
           roomId={roomId}
-          eyebrow="Collaborative Workspace"
+          eyebrow={`${config.label} room`}
           onOpenHistory={() => setIsHistoryOpen(true)}
           onOpenInvite={openInviteModal}
           clients={clients}
@@ -828,7 +819,7 @@ const CompiledRoomPage = ({ language }) => {
               {!collapseEditor.source ? (
                 <div style={{ height: editorHeight }} className="editorContainer">
                   <div className="editorHeader">
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Code2 size={16} color={config.color} /> {config.label}</span>
+                    <span className="editorHeaderTitle"><Code2 size={16} color={config.color} /> {config.label}</span>
                     <button className="collapse-editor-btn" onClick={() => setCollapseEditor((current) => ({ ...current, source: true }))}><ChevronUp size={18} /></button>
                   </div>
                   {socketsReady ? (
@@ -847,7 +838,7 @@ const CompiledRoomPage = ({ language }) => {
                 </div>
               ) : (
                 <div className="collapsed-tab" onClick={() => setCollapseEditor((current) => ({ ...current, source: false }))}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Code2 size={16} color={config.color} /> {config.label}</span> <ChevronDown size={18} />
+                  <span className="editorHeaderTitle"><Code2 size={16} color={config.color} /> {config.label}</span> <ChevronDown size={18} />
                 </div>
               )}
             </div>
@@ -882,10 +873,9 @@ const CompiledRoomPage = ({ language }) => {
                     {isTerminalCollapsed ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </button>
                   <button
-                    className="btn-primary"
+                    className="btn-primary runBtn"
                     onClick={runCode}
                     disabled={isRunning || isSpectator}
-                    style={{ padding: '6px 12px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', opacity: (isRunning || isSpectator) ? 0.7 : 1, width: 'auto' }}
                   >
                     <Play size={14} /> {isSpectator ? 'Read Only' : isRunning ? 'Running...' : `Run ${config.label}`}
                   </button>

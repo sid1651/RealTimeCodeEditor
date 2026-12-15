@@ -12,6 +12,10 @@ const roomRoutes = require('./routes/roomRoutes');
 const Room = require('./models/Room');
 const { createNotification } = require('./utils/notificationService');
 const ACTIONS = require('./src/Actions');
+const { mountMcp } = require('./mcp');
+const { executeCode } = require('./utils/executeCode');
+const previewLogs = require('./mcp/previewLogs');
+const { getTemplateCode } = require('./controllers/roomController');
 
 const app = express();
 const server = http.createServer(app);
@@ -26,6 +30,7 @@ const allowedOrigins = [
 ].filter(Boolean);
 
 const io = new Server(server, {
+  maxHttpBufferSize: 8e6,
   cors: {
     origin: allowedOrigins.length ? allowedOrigins : '*',
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -39,9 +44,20 @@ const corsOptions = {
   optionsSuccessStatus: 200,
 };
 
+// The MCP connector mounts first: its OAuth and /mcp endpoints are called by
+// AI clients from any origin and set their own CORS headers.
+const PORT = process.env.SERVER_PORT || process.env.PORT || 5000;
+// Behind a hosting proxy (Render, Vercel…) trust its X-Forwarded-* headers, so
+// rate limits and the MCP connector see the real client IP and HTTPS.
+if (process.env.TRUST_PROXY || process.env.PUBLIC_SERVER_URL?.startsWith('https://')) {
+  app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
+}
+const { apiRouter: mcpApiRouter } = mountMcp({ app, io, port: PORT, getTemplateCode });
+
 app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
-app.use(express.json({ limit: '1mb' }));
+// React Studio rooms can hold whole imported projects (up to ~3 MB of source).
+app.use(express.json({ limit: '8mb' }));
 app.use(express.static('build'));
 
 app.get('/api/health', (req, res) => {
@@ -51,133 +67,11 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/rooms', roomRoutes);
+app.use('/api/mcp', mcpApiRouter);
 
 app.post('/api/execute', async (req, res) => {
-  const compiledLanguageMap = {
-    python: 'python-3.14',
-    c: 'gcc-15',
-    cpp: 'g++-15',
-  };
-  const requestedLanguage = typeof req.body?.language === 'string' ? req.body.language : 'javascript';
-  const language = Object.prototype.hasOwnProperty.call(compiledLanguageMap, requestedLanguage)
-    ? requestedLanguage
-    : 'javascript';
-  const source = typeof req.body?.code === 'string' ? req.body.code : '';
-  const input = typeof req.body?.input === 'string' ? req.body.input : '';
-
-  if (!source.trim()) {
-    return res.status(400).json({
-      message: language !== 'javascript'
-        ? `${language === 'cpp' ? 'C++' : language.toUpperCase()} code is required to run the program.`
-        : 'JavaScript code is required to run the program.',
-    });
-  }
-
-  try {
-    if (language !== 'javascript') {
-      const onlineCompilerApiKey = process.env.ONLINE_COMPILER_API_KEY;
-      const onlineCompilerUrl = process.env.ONLINE_COMPILER_URL || 'https://api.onlinecompiler.io/api/run-code-sync/';
-
-      if (!onlineCompilerApiKey) {
-        return res.status(500).json({
-          message: 'ONLINE_COMPILER_API_KEY is missing on the server.',
-        });
-      }
-
-      const executionResponse = await fetch(onlineCompilerUrl, {
-        method: 'POST',
-        headers: {
-          Authorization: onlineCompilerApiKey,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          compiler: req.body?.compiler || compiledLanguageMap[language],
-          code: source,
-          input,
-        }),
-      });
-
-      const rawBody = await executionResponse.text();
-      let payload = {};
-
-      try {
-        payload = rawBody ? JSON.parse(rawBody) : {};
-      } catch {
-        payload = { message: rawBody || 'Execution service returned an unreadable response.' };
-      }
-
-      if (!executionResponse.ok) {
-        return res.status(executionResponse.status).json({
-          message: payload?.message || 'Execution service failed to run the code.',
-          details: payload,
-        });
-      }
-
-      return res.json({
-        output: payload?.output || '',
-        error: payload?.error || '',
-        status: payload?.status || 'unknown',
-        exitCode: payload?.exit_code,
-        signal: payload?.signal ?? null,
-        time: payload?.time || '',
-        total: payload?.total || '',
-        memory: payload?.memory || '',
-        details: payload,
-      });
-    }
-
-    const executionResponse = await fetch('https://emacs.piston.rs/api/v2/execute', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        language: 'javascript',
-        version: '18.15.0',
-        files: [{ content: source }],
-      }),
-    });
-
-    const rawBody = await executionResponse.text();
-    let payload = {};
-
-    try {
-      payload = rawBody ? JSON.parse(rawBody) : {};
-    } catch {
-      payload = { message: rawBody || 'Execution service returned an unreadable response.' };
-    }
-
-    if (!executionResponse.ok) {
-      return res.status(executionResponse.status).json({
-        message: payload?.message || 'Execution service failed to run the code.',
-        details: payload,
-      });
-    }
-
-    const output =
-      payload?.run?.output ||
-      payload?.message ||
-      payload?.compile?.stderr ||
-      payload?.run?.stderr ||
-      'Execution finished with no output.';
-
-    return res.json({
-      output,
-      error: payload?.compile?.stderr || payload?.run?.stderr || '',
-      status: 'success',
-      exitCode: payload?.run?.code ?? 0,
-      signal: payload?.run?.signal ?? null,
-      time: '',
-      total: '',
-      memory: '',
-      details: payload,
-    });
-  } catch (error) {
-    return res.status(502).json({
-      message: 'Unable to reach the execution service.',
-      details: error.message,
-    });
-  }
+  const { status, body } = await executeCode(req.body || {});
+  res.status(status).json(body);
 });
 
 app.use('/api', (req, res) => {
@@ -528,6 +422,13 @@ function setupNamespace(namespace) {
       socket.in(roomId).emit('receive-message', messagePayload);
     });
 
+    // Live-preview console lines, forwarded for MCP agents (see mcp/previewLogs.js).
+    socket.on('preview-log', ({ roomId, type, payload } = {}) => {
+      if (namespace === '/js' && typeof roomId === 'string' && socket.rooms.has(roomId)) {
+        previewLogs.record(roomId, type, payload);
+      }
+    });
+
     socket.on('code-output', ({ roomId, ...payload }) => {
       socket.in(roomId).emit('code-output', payload);
     });
@@ -596,8 +497,6 @@ setupNamespace('/css');
 app.use((req, res) => {
   res.sendFile(path.join(__dirname, 'build', 'index.html'));
 });
-
-const PORT = process.env.SERVER_PORT || process.env.PORT || 5000;
 
 connectDB()
   .then(() => {

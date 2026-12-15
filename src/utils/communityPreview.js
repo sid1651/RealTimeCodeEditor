@@ -1,3 +1,6 @@
+import { hasProjectFiles, parseProjectFiles } from './reactProject';
+import { buildProjectPreviewDocument } from './reactProjectPreview';
+
 const sanitizeForHtml = (value = '') => `${value}`.replace(/<\/script>/gi, '<\\/script>');
 
 const buildVanillaSrcDoc = (room) => {
@@ -25,6 +28,12 @@ const buildVanillaSrcDoc = (room) => {
 };
 
 const buildReactSrcDoc = (room) => {
+  // Multi-file React projects use the same runtime as React Studio.
+  const projectFiles = parseProjectFiles(room.code?.reactFiles);
+  if (hasProjectFiles(projectFiles)) {
+    return buildProjectPreviewDocument(projectFiles);
+  }
+
   const reactSource = sanitizeForHtml(room.code?.react || 'function App() { return <div />; }');
   const reactCss = room.code?.reactCss || '';
 

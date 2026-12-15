@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Copy, Eye, ExternalLink, Heart, MessageSquare, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowLeft, Copy, Eye, ExternalLink, Heart, MessageSquare, Sparkles, Wand2 } from '../icons';
 import { v4 as uuidV4 } from 'uuid';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';

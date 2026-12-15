@@ -54,6 +54,8 @@ const snapshotSchema = new mongoose.Schema(
       css: { type: String, default: '' },
       react: { type: String, default: '' },
       reactCss: { type: String, default: '' },
+      // JSON map of { path: content } for multi-file React projects.
+      reactFiles: { type: String, default: '' },
       python: { type: String, default: '' },
       pythonInput: { type: String, default: '' },
       c: { type: String, default: '' },
@@ -260,6 +262,8 @@ const roomSchema = new mongoose.Schema(
       css: { type: String, default: '' },
       react: { type: String, default: '' },
       reactCss: { type: String, default: '' },
+      // JSON map of { path: content } for multi-file React projects.
+      reactFiles: { type: String, default: '' },
       python: { type: String, default: '' },
       pythonInput: { type: String, default: '' },
       c: { type: String, default: '' },

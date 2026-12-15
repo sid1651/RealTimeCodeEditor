@@ -1,7 +1,7 @@
 import React from 'react';
 import Avatar from 'react-avatar'; // Assuming Avatar is a component that renders the user's avatar
 import { motion } from 'framer-motion';
-import { Eye, PencilLine } from 'lucide-react';
+import { Eye, PencilLine } from '../icons';
 
 const Client = ({ username, role = 'editor', isLeader = false, canManageRole = false, onToggleRole }) => {
     return(

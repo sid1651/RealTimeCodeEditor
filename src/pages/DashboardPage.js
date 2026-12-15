@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Atom, Bell, Braces, ChevronDown, ChevronUp, Code2, Cpu, FileCode2, FolderOpen, MoreHorizontal, Palette, Plus, Search, Star, Terminal, Trash2, PencilLine, UploadCloud } from 'lucide-react';
+import { Atom, Bell, Braces, ChevronDown, ChevronUp, Cpu, FileCode2, MoreHorizontal, Palette, Plus, Search, Star, Terminal, Trash2, PencilLine, UploadCloud } from '../icons';
 import { v4 as uuidV4 } from 'uuid';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
@@ -9,7 +9,8 @@ import { completeOnboarding, updatePassword as updatePasswordRequest } from '../
 import { getRoomAnalytics } from '../utils/analyticsApi';
 import { getNotifications, markNotificationActionCompleted, markNotificationsRead } from '../utils/notificationApi';
 import { updateCommunityProject } from '../utils/communityApi';
-import { getRoomLanguageLabel, getRoomRoute } from '../utils/roomLanguage';
+import { EmptyRoomsArt, HeroArt, RoomThumbArt } from '../components/Illustrations';
+import { getRoomLanguageGlyph, getRoomLanguageLabel, getRoomRoute } from '../utils/roomLanguage';
 import DashboardSidebar from '../components/DashboardSidebar';
 
 const ROOMS_PER_PAGE = 3;
@@ -717,6 +718,7 @@ const DashboardPage = () => {
 
         <main className="dashboardContent">
           <section className="dashboardHero" data-tour-id="hero">
+            <HeroArt className="dashboardHeroArt" />
             <div>
               <p className="dashboardEyebrow">Developer Workspace</p>
               <div className="dashboardTerminalGreeting" aria-hidden="true">
@@ -863,7 +865,15 @@ const DashboardPage = () => {
               >
                 {visibleRooms.map((room) => (
                   <article key={room.roomId} className="roomCard">
-                    <div className="roomCardGlow" />
+                    <button
+                      type="button"
+                      className={`roomCardThumb ${room.language}`}
+                      onClick={() => openRoom(room)}
+                      aria-label={`Open ${room.title}`}
+                    >
+                      <RoomThumbArt className="roomCardThumbArt" />
+                      <span>{getRoomLanguageGlyph(room.language)}</span>
+                    </button>
                     <div className="roomCardHeader">
                       <div>
                         <span className={`roomLanguagePill ${room.language}`}>{getRoomLanguageLabel(room.language)}</span>
@@ -912,7 +922,7 @@ const DashboardPage = () => {
               </div>
             ) : (
               <div className="emptyDashboardState">
-                <Code2 size={28} />
+                <EmptyRoomsArt className="emptyStateArt" />
                 <h4>{sectionMeta.emptyTitle}</h4>
                 <p>{sectionMeta.emptyDescription}</p>
                 <button type="button" className="btn-primary" onClick={() => navigate('/home')}>

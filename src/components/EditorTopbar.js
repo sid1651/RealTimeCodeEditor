@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, UserPlus } from 'lucide-react';
+import { ChevronRight, History, Share2 } from '../icons';
 import PresenceBar from './PresenceBar';
 
 const EditorTopbar = ({
@@ -7,37 +7,33 @@ const EditorTopbar = ({
   eyebrow = 'Collaborative Workspace',
   onOpenHistory,
   onOpenInvite,
-  inviteLabel = 'Invite Email',
+  inviteLabel = 'Share',
   clients = [],
   socketRef,
   socketRefs,
   selfUsername,
+  children,
 }) => {
   return (
-    <div className="editorTopbar">
-      <div className="editorTopbarMeta">
+    <header className="editorTopbar">
+      <nav className="editorTopbarMeta" aria-label="Breadcrumb">
         <p className="editorTopbarEyebrow">{eyebrow}</p>
-        <h2>{roomId}</h2>
-      </div>
+        <ChevronRight size={14} className="editorTopbarSep" aria-hidden="true" />
+        <h2 title={roomId}>{roomId}</h2>
+      </nav>
+
+      {children ? <div className="editorTopbarCenter">{children}</div> : null}
 
       <div className="editorTopbarActions">
         <PresenceBar clients={clients} socketRef={socketRef} socketRefs={socketRefs} selfUsername={selfUsername} />
-        <button
-          type="button"
-          className="btn-outline editorTopbarBtn"
-          onClick={onOpenHistory}
-        >
-          <History size={16} /> History
+        <button type="button" className="btn-outline editorTopbarBtn" onClick={onOpenHistory} title="Version history">
+          <History size={15} /> History
         </button>
-        <button
-          type="button"
-          className="btn-primary editorTopbarBtn editorInviteTopbarBtn"
-          onClick={onOpenInvite}
-        >
-          <UserPlus size={16} /> {inviteLabel}
+        <button type="button" className="btn-primary editorTopbarBtn editorInviteTopbarBtn" onClick={onOpenInvite}>
+          <Share2 size={14} /> {inviteLabel}
         </button>
       </div>
-    </div>
+    </header>
   );
 };
 

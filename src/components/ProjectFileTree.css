@@ -1,0 +1,235 @@
+.projectTree {
+  flex: 0 0 232px;
+  width: 232px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--app-border, rgba(148, 163, 184, 0.18));
+  border-radius: var(--r-lg, 8px);
+  background: var(--app-surface, #0f172a);
+  color: var(--app-text, #e2e8f0);
+  overflow: hidden;
+  font-size: 13px;
+}
+
+.projectTreeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--app-border, rgba(148, 163, 184, 0.18));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-text-secondary, #94a3b8);
+}
+
+.projectTreeHeaderActions {
+  display: flex;
+  gap: 2px;
+}
+
+.projectTreeHeaderActions button,
+.projectTreeActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: none;
+  border-radius: var(--r-sm, 4px);
+  background: transparent;
+  color: var(--app-text-secondary, #94a3b8);
+  cursor: pointer;
+}
+
+.projectTreeHeaderActions button:hover,
+.projectTreeActions button:hover {
+  background: var(--app-surface-hover, rgba(148, 163, 184, 0.16));
+  color: var(--app-text, #e2e8f0);
+}
+
+.projectTreeBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 0;
+}
+
+.projectTreeRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding-right: 6px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  outline: none;
+}
+
+.projectTreeRow:hover,
+.projectTreeRow:focus-visible {
+  background: var(--app-surface-hover, rgba(148, 163, 184, 0.12));
+}
+
+.projectTreeRow--active {
+  background: var(--app-accent-wash, rgba(103, 232, 249, 0.12));
+  box-shadow: inset 2px 0 0 var(--app-accent, #67e8f9);
+}
+
+.projectTreeChevron {
+  display: inline-flex;
+  width: 14px;
+  flex: 0 0 14px;
+  color: var(--app-text-tertiary, #64748b);
+}
+
+.projectTreeIcon {
+  flex: 0 0 auto;
+  color: var(--app-text-tertiary, #94a3b8);
+}
+
+.projectTreeIcon--folder { color: var(--hue-blue, #0b74d4); }
+.projectTreeIcon--blue { color: var(--hue-blue, #0b74d4); }
+.projectTreeIcon--yellow { color: var(--hue-yellow, #8f6a00); }
+.projectTreeIcon--purple { color: var(--hue-purple, #8638e5); }
+.projectTreeIcon--orange { color: var(--hue-orange, #c2560b); }
+.projectTreeIcon--pink { color: var(--hue-pink, #d6338a); }
+.projectTreeIcon--green { color: var(--hue-green, #14804a); }
+.projectTreeIcon--teal { color: var(--hue-teal, #0b7a7a); }
+.projectTreeIcon--red { color: var(--hue-red, #d12c2c); }
+.projectTreeIcon--muted { color: var(--app-text-tertiary, #767676); }
+
+.projectTreeName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.projectTreeActions {
+  display: none;
+  margin-left: auto;
+  gap: 1px;
+}
+
+.projectTreeRow:hover .projectTreeActions,
+.projectTreeRow:focus-within .projectTreeActions {
+  display: inline-flex;
+}
+
+.projectTreeInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--app-accent, #67e8f9);
+  border-radius: var(--r-xs, 3px);
+  background: var(--app-canvas, #020617);
+  color: var(--app-text, #e2e8f0);
+  font: inherit;
+  outline: none;
+}
+
+.projectTreeEmpty {
+  margin: 0;
+  padding: 14px 12px;
+  color: var(--app-text-tertiary, #64748b);
+}
+
+.projectTreeHint {
+  padding: 9px 10px;
+  border-top: 1px solid var(--app-border, rgba(148, 163, 184, 0.18));
+  color: var(--app-text-tertiary, #64748b);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.projectDropOverlay {
+  position: absolute;
+  inset: 10px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px dashed var(--app-accent, #67e8f9);
+  border-radius: var(--r-xl, 10px);
+  background: color-mix(in srgb, var(--app-canvas, #020617) 88%, transparent);
+  color: var(--app-text, #e2e8f0);
+  pointer-events: none;
+  text-align: center;
+}
+
+.projectDropOverlay strong {
+  font-size: 17px;
+}
+
+.projectDropOverlay span {
+  color: var(--app-text-secondary, #94a3b8);
+  font-size: 13px;
+}
+
+.projectAssetPreview {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--app-editor-canvas, #0b1220);
+}
+
+.projectAssetPreview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.projectEditorPath {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--app-font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Tree + editor stay side by side; the preview sits beside them on wide
+   screens and below them when App.css stacks .editorWrap (≤1100px). */
+.projectWorkspace {
+  flex: 1 1 62%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+}
+
+.projectWorkspace .editorholder {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 1100px) {
+  .editorWrap:has(.projectWorkspace) {
+    overflow-y: auto;
+  }
+
+  .projectWorkspace {
+    flex: 0 0 auto;
+    width: 100%;
+    height: min(520px, 70vh);
+  }
+}
+
+@media (max-width: 640px) {
+  .projectTree {
+    flex-basis: 168px;
+    width: 168px;
+  }
+}

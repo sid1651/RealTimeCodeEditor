@@ -7,11 +7,14 @@ import EditorSidebar from '../components/EditorSidebar';
 import EditorTopbar from '../components/EditorTopbar';
 import LiveMousePointers from '../components/LiveMousePointers';
 import RoomCodeLoader from '../components/RoomCodeLoader';
+import RoomWaitingScreen from '../components/RoomWaitingScreen';
+import PreviewPanelHeader from '../components/PreviewPanelHeader';
+import { listenForAgentActivity } from '../utils/agentActivity';
 import { initSocketJS, initSocketHTML, initSocketCSS } from '../socket';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import ACTIONS from '../Actions';
-import { ChevronDown, ChevronUp, Code2, LayoutTemplate, Play, TerminalSquare, Save, RotateCcw, UserPlus } from 'lucide-react';
+import { ChevronDown, ChevronUp, Code2, Play, Save, RotateCcw, UserPlus } from '../icons';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../utils/api';
 import { getRoomById, inviteUserToRoom, updateRoom } from '../utils/roomApi';
@@ -20,6 +23,28 @@ import { getRoomParticipantId } from '../utils/roomParticipant';
 
 const sanitizePreviewScript = (value = '') => `${value}`.replace(/<\/script>/gi, '<\\/script>');
 
+// Runs first inside the preview: forwards console output and uncaught errors to
+// the editor page, which passes them on for connected AI agents.
+const PREVIEW_CONSOLE_BRIDGE = `(function () {
+  var send = function (type, args) {
+    try {
+      var text = Array.prototype.map.call(args, function (value) {
+        if (value instanceof Error) return value.stack || value.message;
+        if (typeof value === 'object') { try { return JSON.stringify(value); } catch (e) { return String(value); } }
+        return String(value);
+      }).join(' ');
+      parent.postMessage({ source: 'kodikos-web-preview', type: type, payload: text }, '*');
+    } catch (e) {}
+  };
+  ['log', 'info', 'warn', 'error'].forEach(function (level) {
+    var original = console[level];
+    console[level] = function () { send(level === 'log' ? 'console' : level, arguments); return original.apply(console, arguments); };
+  });
+  window.addEventListener('error', function (event) { send('runtime-error', [event.message + (event.lineno ? ' (line ' + event.lineno + ')' : '')]); });
+  window.addEventListener('unhandledrejection', function (event) { send('runtime-error', ['Unhandled promise rejection: ' + (event.reason && event.reason.message || event.reason)]); });
+  window.addEventListener('load', function () { send('status', ['Preview loaded']); });
+})();`;
+
 const buildPreviewDocument = ({ html = '', css = '', javascript = '' }) => `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -27,6 +52,7 @@ const buildPreviewDocument = ({ html = '', css = '', javascript = '' }) => `<!DO
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Live Preview</title>
   <style>${css}</style>
+  <script>${PREVIEW_CONSOLE_BRIDGE}</script>
 </head>
 <body>
   ${html}
@@ -406,6 +432,7 @@ const EditorPage = () => {
         socketJSRef.current.on(ACTIONS.CODE_CHANGE, payload => {
           if (typeof payload?.code === 'string') setJsCode(payload.code);
         });
+        listenForAgentActivity(socketJSRef.current);
 
         // --- LIVE TERMINAL OUTPUT (From other users) ---
         socketJSRef.current.on('code-output', ({ output: remoteOutput, username: remoteUsername }) => {
@@ -544,6 +571,16 @@ const EditorPage = () => {
     javascript: jsCode || '',
   }), [cssCode, htmlCode, jsCode]);
 
+  // Pass preview console lines to the server for connected AI agents.
+  useEffect(() => {
+    const handleMessage = (event) => {
+      if (event.data?.source !== 'kodikos-web-preview') return;
+      socketJSRef.current?.emit('preview-log', { roomId, type: event.data.type, payload: event.data.payload });
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [roomId]);
+
   // --- RUN CODE (PISTON API) ---
   const runCode = async () => {
     if (isSpectator) {
@@ -668,57 +705,14 @@ const EditorPage = () => {
   }
 
   if (joinStatus !== 'approved') {
-    const isWaitingForHost = joinStatus === 'pending';
-
     return (
-      <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'linear-gradient(135deg, #0f172a 0%, #111827 55%, #1e293b 100%)',
-        padding: '24px',
-      }}>
-        <div style={{
-          width: '100%',
-          maxWidth: '520px',
-          background: 'rgba(15, 23, 42, 0.92)',
-          border: '1px solid rgba(148, 163, 184, 0.18)',
-          borderRadius: '24px',
-          padding: '32px',
-          color: '#e2e8f0',
-          boxShadow: '0 24px 80px rgba(15, 23, 42, 0.45)',
-        }}>
-          <div style={{
-            width: '56px',
-            height: '56px',
-            borderRadius: '18px',
-            background: isWaitingForHost ? 'rgba(59, 130, 246, 0.18)' : 'rgba(16, 185, 129, 0.18)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginBottom: '20px',
-          }}>
-            <UserPlus size={24} color={isWaitingForHost ? '#60a5fa' : '#34d399'} />
-          </div>
-          <h1 style={{ margin: 0, fontSize: '28px', lineHeight: 1.2 }}>
-            {isWaitingForHost ? 'Waiting for the room leader' : 'Joining room'}
-          </h1>
-          <p style={{ margin: '14px 0 0', color: '#94a3b8', lineHeight: 1.6 }}>
-            {isWaitingForHost
-              ? `${username}, your request to join room ${roomId} has been sent. The room leader needs to admit you before the editor opens.`
-              : `Connecting you to room ${roomId}. This should only take a moment.`}
-          </p>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={leaveRoom}
-            style={{ marginTop: '24px', width: '100%' }}
-          >
-            Cancel And Go Back
-          </button>
-        </div>
-      </div>
+      <RoomWaitingScreen
+        isWaitingForHost={joinStatus === 'pending'}
+        username={username}
+        roomId={roomId}
+        roomLabel="web room"
+        onCancel={leaveRoom}
+      />
     );
   }
 
@@ -742,6 +736,7 @@ const EditorPage = () => {
   return (
     <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''}`}>
       <EditorSidebar
+        roomLabel="Web room"
         isCollapsed={isCollapsed}
         onToggleCollapsed={() => setIsCollapsed((prev) => !prev)}
         roomId={roomId}
@@ -762,7 +757,7 @@ const EditorPage = () => {
       <div className="workspacePane">
         <EditorTopbar
           roomId={roomId}
-          eyebrow="Collaborative Workspace"
+          eyebrow="Web room"
           onOpenHistory={() => setIsHistoryOpen(true)}
           onOpenInvite={openInviteModal}
           clients={clients}
@@ -777,7 +772,7 @@ const EditorPage = () => {
             {!collapseEditor.js && (
               <div style={{ flex: visibleEditors > 0 ? '1 1 0' : '0 0 auto' }} className="editorContainer">
                 <div className="editorHeader">
-                  <span style={{display: 'flex', alignItems: 'center', gap: '8px'}}><Code2 size={16} color="#facc15" /> JavaScript</span>
+                  <span className="editorHeaderTitle"><Code2 size={16} color="#facc15" /> JavaScript</span>
                   <button className="collapse-editor-btn" onClick={() => setCollapseEditor(prev => ({ ...prev, js: true }))}><ChevronUp size={18} /></button>
                 </div>
                 {socketsReady && (
@@ -796,7 +791,7 @@ const EditorPage = () => {
             )}
             {collapseEditor.js && (
               <div className="collapsed-tab" onClick={() => setCollapseEditor(prev => ({ ...prev, js: false }))}>
-                <span style={{display: 'flex', alignItems: 'center', gap: '8px'}}><Code2 size={16} color="#facc15" /> JS</span> <ChevronDown size={18} />
+                <span className="editorHeaderTitle"><Code2 size={16} color="#facc15" /> JS</span> <ChevronDown size={18} />
               </div>
             )}
 
@@ -804,7 +799,7 @@ const EditorPage = () => {
             {!collapseEditor.html && (
               <div style={{ flex: visibleEditors > 0 ? '1 1 0' : '0 0 auto' }} className="editorContainer">
                 <div className="editorHeader">
-                  <span style={{display: 'flex', alignItems: 'center', gap: '8px'}}><Code2 size={16} color="#ef4444" /> HTML</span>
+                  <span className="editorHeaderTitle"><Code2 size={16} color="#ef4444" /> HTML</span>
                   <button className="collapse-editor-btn" onClick={() => setCollapseEditor(prev => ({ ...prev, html: true }))}><ChevronUp size={18} /></button>
                 </div>
                 {socketsReady && (
@@ -823,7 +818,7 @@ const EditorPage = () => {
             )}
             {collapseEditor.html && (
               <div className="collapsed-tab" onClick={() => setCollapseEditor(prev => ({ ...prev, html: false }))}>
-                <span style={{display: 'flex', alignItems: 'center', gap: '8px'}}><Code2 size={16} color="#ef4444" /> HTML</span> <ChevronDown size={18} />
+                <span className="editorHeaderTitle"><Code2 size={16} color="#ef4444" /> HTML</span> <ChevronDown size={18} />
               </div>
             )}
 
@@ -831,7 +826,7 @@ const EditorPage = () => {
             {!collapseEditor.css && (
               <div style={{ flex: visibleEditors > 0 ? '1 1 0' : '0 0 auto' }} className="editorContainer">
                 <div className="editorHeader">
-                  <span style={{display: 'flex', alignItems: 'center', gap: '8px'}}><Code2 size={16} color="#3b82f6" /> CSS</span>
+                  <span className="editorHeaderTitle"><Code2 size={16} color="#3b82f6" /> CSS</span>
                   <button className="collapse-editor-btn" onClick={() => setCollapseEditor(prev => ({ ...prev, css: true }))}><ChevronUp size={18} /></button>
                 </div>
                 {socketsReady && (
@@ -850,48 +845,32 @@ const EditorPage = () => {
             )}
             {collapseEditor.css && (
               <div className="collapsed-tab" onClick={() => setCollapseEditor(prev => ({ ...prev, css: false }))}>
-                <span style={{display: 'flex', alignItems: 'center', gap: '8px'}}><Code2 size={16} color="#3b82f6" /> CSS</span> <ChevronDown size={18} />
+                <span className="editorHeaderTitle"><Code2 size={16} color="#3b82f6" /> CSS</span> <ChevronDown size={18} />
               </div>
             )}
           </div>
 
           {/* Live Preview */}
           <div className={`previwcolapsstyle ${Colaps ? 'collapsed' : ''}`}>
-            <h3 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-              <div style={{ display: 'flex', gap: '16px' }}>
-                <button
-                  onClick={() => setActiveTab('preview')}
-                  style={{ background: 'none', border: 'none', color: activeTab === 'preview' ? '#fff' : '#6272a4', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold' }}
-                >
-                  <LayoutTemplate size={18} /> Live Preview
-                </button>
-                <button
-                  onClick={() => setActiveTab('terminal')}
-                  style={{ background: 'none', border: 'none', color: activeTab === 'terminal' ? '#fff' : '#6272a4', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold' }}
-                >
-                  <TerminalSquare size={18} /> Terminal
-                </button>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <button
-                  className="btn-primary"
-                  onClick={runCode}
-                  disabled={isRunning || isSpectator}
-                  style={{ padding: '6px 12px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', opacity: (isRunning || isSpectator) ? 0.7 : 1, width: 'auto' }}
-                >
-                  <Play size={14} /> {isSpectator ? 'Read Only' : isRunning ? 'Running...' : 'Run JS'}
-                </button>
-              </div>
-            </h3>
+            <PreviewPanelHeader activeTab={activeTab} onTabChange={setActiveTab} consoleLabel="Terminal">
+              <button
+                type="button"
+                className="btn-primary runBtn"
+                onClick={runCode}
+                disabled={isRunning || isSpectator}
+              >
+                <Play size={13} /> {isSpectator ? 'Read only' : isRunning ? 'Running…' : 'Run JS'}
+              </button>
+            </PreviewPanelHeader>
             {!Colaps && activeTab === 'preview' && (
               <iframe
                 title="Live Preview"
+                className="previewFrame"
                 srcDoc={previewDocument}
-                style={{ width: '100%', height: 'calc(100% - 50px)', border: 'none', backgroundColor: '#fff' }}
               />
             )}
             {!Colaps && activeTab === 'terminal' && (
-              <div style={{ padding: '16px', backgroundColor: '#1e1e2e', color: '#f8f8f2', fontFamily: 'monospace', height: 'calc(100% - 50px)', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+              <div className="previewConsole">
                 {output || 'Click "Run JS" to see the output here...'}
               </div>
             )}

@@ -4,11 +4,25 @@
     {
       "name": "client",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "client"],
+      "runtimeArgs": [
+        "run",
+        "client"
+      ],
       "port": 3000,
+      "autoPort": false,
       "env": {
         "BROWSER": "none"
       }
+    },
+    {
+      "name": "server",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "server"
+      ],
+      "port": 5001,
+      "autoPort": false
     }
   ]
 }

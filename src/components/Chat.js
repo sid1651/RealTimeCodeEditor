@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AudioLines, Mic, Send, Square, Trash2, X } from 'lucide-react';
+import { AudioLines, Mic, Send, Square, Trash2, X } from '../icons';
 import toast from 'react-hot-toast';
 
 const MAX_RECORDING_MS = 90000;

@@ -109,12 +109,83 @@ const registerCompletionSet = (monaco, language) => {
   });
 };
 
+// Editor themes that sit on the workspace panels (see theme.css tokens).
+export const MONACO_THEME_LIGHT = 'kodikos-light';
+export const MONACO_THEME_DARK = 'kodikos-dark';
+
+function defineWorkspaceThemes(monaco) {
+  monaco.editor.defineTheme(MONACO_THEME_LIGHT, {
+    base: 'vs',
+    inherit: true,
+    rules: [
+      { token: 'comment', foreground: '8a8a8a', fontStyle: 'italic' },
+      { token: 'keyword', foreground: '8638e5' },
+      { token: 'string', foreground: '0f7b4f' },
+      { token: 'number', foreground: 'b4580b' },
+      { token: 'type', foreground: '0a6bc4' },
+      { token: 'tag', foreground: '0a6bc4' },
+      { token: 'attribute.name', foreground: 'b4580b' },
+    ],
+    colors: {
+      'editor.background': '#ffffff',
+      'editor.foreground': '#1e1e1e',
+      'editorLineNumber.foreground': '#b3b3b3',
+      'editorLineNumber.activeForeground': '#1e1e1e',
+      'editor.lineHighlightBackground': '#f7f7f7',
+      'editor.lineHighlightBorder': '#00000000',
+      'editor.selectionBackground': '#bde3ff',
+      'editor.inactiveSelectionBackground': '#e5f4ff',
+      'editorCursor.foreground': '#0d99ff',
+      'editorIndentGuide.background1': '#ededed',
+      'editorIndentGuide.activeBackground1': '#c7c7c7',
+      'editorWidget.background': '#ffffff',
+      'editorWidget.border': '#e6e6e6',
+      'editorSuggestWidget.selectedBackground': '#e5f4ff',
+      'scrollbarSlider.background': '#0000001a',
+      'scrollbarSlider.hoverBackground': '#00000029',
+    },
+  });
+
+  monaco.editor.defineTheme(MONACO_THEME_DARK, {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [
+      { token: 'comment', foreground: '8c8c8c', fontStyle: 'italic' },
+      { token: 'keyword', foreground: 'c29bff' },
+      { token: 'string', foreground: '6fd3a0' },
+      { token: 'number', foreground: 'f2b36b' },
+      { token: 'type', foreground: '6cc4ff' },
+      { token: 'tag', foreground: '6cc4ff' },
+      { token: 'attribute.name', foreground: 'f2b36b' },
+    ],
+    colors: {
+      'editor.background': '#2c2c2c',
+      'editor.foreground': '#f5f5f5',
+      'editorLineNumber.foreground': '#6b6b6b',
+      'editorLineNumber.activeForeground': '#e0e0e0',
+      'editor.lineHighlightBackground': '#333333',
+      'editor.lineHighlightBorder': '#00000000',
+      'editor.selectionBackground': '#0c4a7a',
+      'editor.inactiveSelectionBackground': '#0c3a5e',
+      'editorCursor.foreground': '#0d99ff',
+      'editorIndentGuide.background1': '#383838',
+      'editorIndentGuide.activeBackground1': '#575757',
+      'editorWidget.background': '#2c2c2c',
+      'editorWidget.border': '#3d3d3d',
+      'editorSuggestWidget.selectedBackground': '#0c3a5e',
+      'scrollbarSlider.background': '#ffffff1a',
+      'scrollbarSlider.hoverBackground': '#ffffff2e',
+    },
+  });
+}
+
 export function setupMonaco(monaco) {
   if (isMonacoConfigured || !monaco?.languages) {
     return;
   }
 
   isMonacoConfigured = true;
+  defineWorkspaceThemes(monaco);
 
   ['javascript', 'typescript', 'python', 'java', 'cpp', 'html', 'css', 'json'].forEach((language) => {
     registerCompletionSet(monaco, language);

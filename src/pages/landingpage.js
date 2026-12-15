@@ -28,7 +28,7 @@ import {
   Braces,
   FileCode2,
   Cpu,
-} from "lucide-react";
+} from "../icons";
 import "./landing.css";
 
 const GithubIcon = ({ size = 18 }) => (

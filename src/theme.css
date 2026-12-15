@@ -1,0 +1,2770 @@
+/* Kódikos workspace theme — design-tool system
+   Structure is grayscale; colour only carries meaning:
+     blue   = selection, focus and the one primary action per view
+     purple = React components / shared building blocks
+     green / amber / red = status (success, warning, danger)
+   Type is Inter on a compact scale (11 / 12 / 13 / 15 / 20 / 28), spacing
+   sits on a 4px grid, and radii grow with the size of the surface
+   (2px inputs → 6px buttons → 12px floating panels → 16px dialogs).
+   theme.css owns every colour, shape and spacing decision; App.css remains the
+   structural layer underneath it. */
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Shape scale — small controls stay tight, floating panels soften. */
+  --r-xs: 2px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-xl: 12px;
+  --r-2xl: 16px;
+
+  /* Spacing — 4px grid. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  /* Type scale. */
+  --t-xs: 11px;
+  --t-sm: 12px;
+  --t-md: 13px;
+  --t-lg: 15px;
+  --t-xl: 20px;
+  --t-2xl: 28px;
+
+  /* Layers. */
+  --z-panel: 10;
+  --z-toolbar: 20;
+  --z-popover: 40;
+  --z-modal: 60;
+  --z-toast: 80;
+
+  /* Three faces, three jobs: Bricolage Grotesque for titles, Inter for the
+     interface, JetBrains Mono for code, IDs and terminal output. */
+  --app-font-display: 'Bricolage Grotesque', 'Inter', -apple-system, sans-serif;
+  --app-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --app-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Categorical palette: room types, avatars, tags and thumbnails each get a
+     hue; chrome stays neutral. Each hue has a strong (text/icon) and a soft
+     (fill) tone. */
+  --hue-blue: #0b74d4;     --hue-blue-soft: #e1f0ff;
+  --hue-purple: #8638e5;   --hue-purple-soft: #f1e8ff;
+  --hue-pink: #d6338a;     --hue-pink-soft: #ffe6f3;
+  --hue-red: #d12c2c;      --hue-red-soft: #ffe8e8;
+  --hue-orange: #c2560b;   --hue-orange-soft: #ffeedd;
+  --hue-yellow: #8f6a00;   --hue-yellow-soft: #fff4cc;
+  --hue-green: #14804a;    --hue-green-soft: #ddf5e7;
+  --hue-teal: #0b7a7a;     --hue-teal-soft: #d9f4f2;
+
+  /* Neutrals: one cool-neutral gray family. */
+  --app-canvas: #f5f5f5;
+  --app-canvas-raised: #efefef;
+  --app-surface: #ffffff;
+  --app-surface-raised: #ffffff;
+  --app-surface-muted: #f5f5f5;
+  --app-surface-hover: #f0f0f0;
+  --app-surface-selected: #e5f4ff;
+  --app-text: #1e1e1e;
+  --app-text-secondary: #5c5c5c;
+  --app-text-tertiary: #767676;
+  --app-border: #e6e6e6;
+  --app-border-strong: #c7c7c7;
+  --app-divider: #ededed;
+
+  /* Blue: selection + primary action. Filled blue meets 4.5:1 with white text. */
+  --app-accent: #0b74d4;
+  --app-accent-hover: #0a63b5;
+  --app-accent-pressed: #08569d;
+  --app-accent-soft: #e5f4ff;
+  --app-on-accent: #ffffff;
+  --app-accent-text: #0a6bc4;
+  --app-accent-wash: rgba(13, 153, 255, 0.1);
+  --app-selection: #0d99ff;
+  --app-focus: rgba(13, 153, 255, 0.35);
+
+  /* Purple: components (React Studio, community components). */
+  --app-component: #8638e5;
+  --app-component-soft: #f3ebff;
+
+  --app-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --app-shadow-raised: 0 2px 6px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.08);
+  --app-shadow-panel: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.04);
+  --app-overlay: rgba(0, 0, 0, 0.32);
+  --app-editor-canvas: #ffffff;
+  --app-preview-canvas: #ffffff;
+
+  --app-success: #14804a;
+  --app-success-soft: #e3f5ea;
+  --app-warning: #8a5a00;
+  --app-warning-soft: #fff3d6;
+  --app-danger: #d12c2c;
+  --app-danger-soft: #fdeaea;
+  --danger-hover: #b21f1f;
+
+  /* Legacy aliases used by editor and auth surfaces. */
+  --bg-main: var(--app-canvas);
+  --bg-card: var(--app-surface);
+  --bg-card-hover: var(--app-surface-hover);
+  --border-subtle: var(--app-border);
+  --border-focus: var(--app-focus);
+  --primary: var(--app-accent);
+  --primary-hover: var(--app-accent-hover);
+  --primary-glow: var(--app-accent-wash);
+  --secondary: var(--app-accent);
+  --accent: var(--app-accent);
+  --success: var(--app-success);
+  --text-main: var(--app-text);
+  --text-muted: var(--app-text-secondary);
+  --danger: var(--app-danger);
+  --font-display: var(--app-font-display);
+  --gradient-brand: linear-gradient(120deg, var(--app-accent), var(--app-accent));
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --hue-blue: #4db5ff;     --hue-blue-soft: #0f3150;
+  --hue-purple: #b98cff;   --hue-purple-soft: #352552;
+  --hue-pink: #ff7ac0;     --hue-pink-soft: #4a1c35;
+  --hue-red: #ff7a7a;      --hue-red-soft: #4a1f1f;
+  --hue-orange: #ffa35c;   --hue-orange-soft: #4a2c14;
+  --hue-yellow: #ffd45c;   --hue-yellow-soft: #45380f;
+  --hue-green: #5fd69a;    --hue-green-soft: #173d2a;
+  --hue-teal: #4fd8cf;     --hue-teal-soft: #113d3b;
+  --app-canvas: #1e1e1e;
+  --app-canvas-raised: #252525;
+  --app-surface: #2c2c2c;
+  --app-surface-raised: #333333;
+  --app-surface-muted: #383838;
+  --app-surface-hover: #383838;
+  --app-surface-selected: #0c3a5e;
+  --app-text: #f5f5f5;
+  --app-text-secondary: #b3b3b3;
+  --app-text-tertiary: #949494;
+  --app-border: #3d3d3d;
+  --app-border-strong: #575757;
+  --app-divider: #383838;
+  --app-accent: #0b74d4;
+  --app-accent-hover: #1a85e6;
+  --app-accent-pressed: #0a63b5;
+  --app-accent-soft: #0c3a5e;
+  --app-on-accent: #ffffff;
+  --app-accent-text: #4db5ff;
+  --app-accent-wash: rgba(13, 153, 255, 0.16);
+  --app-selection: #0d99ff;
+  --app-focus: rgba(13, 153, 255, 0.45);
+  --app-component: #b383ff;
+  --app-component-soft: #3a2a55;
+  --app-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --app-shadow-raised: 0 2px 6px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.4);
+  --app-shadow-panel: 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --app-overlay: rgba(0, 0, 0, 0.55);
+  --app-editor-canvas: #2c2c2c;
+  --app-preview-canvas: #ffffff;
+  --app-success: #4cc38a;
+  --app-success-soft: #173a2a;
+  --app-warning: #f2c14e;
+  --app-warning-soft: #3d3216;
+  --app-danger: #f47070;
+  --app-danger-soft: #45201f;
+  --danger-hover: #ff8f8f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --hue-blue: #4db5ff;     --hue-blue-soft: #0f3150;
+    --hue-purple: #b98cff;   --hue-purple-soft: #352552;
+    --hue-pink: #ff7ac0;     --hue-pink-soft: #4a1c35;
+    --hue-red: #ff7a7a;      --hue-red-soft: #4a1f1f;
+    --hue-orange: #ffa35c;   --hue-orange-soft: #4a2c14;
+    --hue-yellow: #ffd45c;   --hue-yellow-soft: #45380f;
+    --hue-green: #5fd69a;    --hue-green-soft: #173d2a;
+    --hue-teal: #4fd8cf;     --hue-teal-soft: #113d3b;
+    --app-canvas: #1e1e1e;
+    --app-canvas-raised: #252525;
+    --app-surface: #2c2c2c;
+    --app-surface-raised: #333333;
+    --app-surface-muted: #383838;
+    --app-surface-hover: #383838;
+    --app-surface-selected: #0c3a5e;
+    --app-text: #f5f5f5;
+    --app-text-secondary: #b3b3b3;
+    --app-text-tertiary: #949494;
+    --app-border: #3d3d3d;
+    --app-border-strong: #575757;
+    --app-divider: #383838;
+    --app-accent: #0b74d4;
+    --app-accent-hover: #1a85e6;
+    --app-accent-pressed: #0a63b5;
+    --app-accent-soft: #0c3a5e;
+    --app-on-accent: #ffffff;
+    --app-accent-text: #4db5ff;
+    --app-accent-wash: rgba(13, 153, 255, 0.16);
+    --app-selection: #0d99ff;
+    --app-focus: rgba(13, 153, 255, 0.45);
+    --app-component: #b383ff;
+    --app-component-soft: #3a2a55;
+    --app-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --app-shadow-raised: 0 2px 6px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.4);
+    --app-shadow-panel: 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.35);
+    --app-overlay: rgba(0, 0, 0, 0.55);
+    --app-editor-canvas: #2c2c2c;
+    --app-preview-canvas: #ffffff;
+    --app-success: #4cc38a;
+    --app-success-soft: #173a2a;
+    --app-warning: #f2c14e;
+    --app-warning-soft: #3d3216;
+    --app-danger: #f47070;
+    --app-danger-soft: #45201f;
+    --danger-hover: #ff8f8f;
+  }
+}
+
+html {
+  background: var(--app-canvas);
+}
+
+body {
+  background: var(--app-canvas);
+  color: var(--app-text);
+  font-family: var(--app-font-sans);
+  font-size: var(--t-md);
+  line-height: 1.5;
+  letter-spacing: -0.003em;
+  font-feature-settings: 'cv11', 'ss01';
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+/* Counts and metrics align on the grid without switching to a mono face,
+   which looked gappy at these sizes. */
+.dashboardNavCount,
+.communityHeroStats strong,
+.communityLikeBtn,
+.communityMetaRow,
+.workspaceStandaloneStat strong {
+  font-variant-numeric: tabular-nums;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: var(--app-accent-soft);
+  color: var(--app-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+/* ── Shape system ────────────────────────────────────────────────────────
+   App.css ships 20px containers and 749px pills. Everything is pulled back
+   onto the four-step scale here so no surface out-radiuses its neighbours.
+   Only genuinely circular affordances (dots, spinners, avatars-as-status)
+   keep a round shape. */
+
+.auth-panel,
+.signup-panel,
+.formWrapper,
+.historyDrawer,
+.editorContainer,
+.communityComponentCard,
+.communitySubmitModalCard,
+.communityComponentSpecCard,
+.reactEditorCard,
+.reactPreviewShell,
+.dashboardSidebar,
+.dashboardHero,
+.dashboardPanel,
+.dashboardRoomsSection,
+.dashboardModal,
+.onboardingSpotlight,
+.onboardingCard,
+.languageCarouselSection,
+.settingsCard,
+.settingsNavigation,
+.settingsPanelCard,
+.roomCard,
+.communityHero,
+.communityControls,
+.communityCard,
+.communityModal,
+.communityModalPreview,
+.communityProjectHero,
+.communityProjectPreviewCard,
+.communityInfoCard,
+.communityAboutCard,
+.communityDiscussionCard,
+.communityCommentComposer,
+.communitySubmitRoomHint,
+.communityHeroStats article,
+.workspaceStandaloneHero,
+.workspaceStandaloneContent,
+.workspaceStandaloneCard,
+.workspaceStandaloneStat,
+.roomCodeLoaderCard,
+.pythonTerminalDock,
+.previwcolapsstyle,
+.invitePanel,
+.feature-card {
+  border-radius: var(--r-lg);
+}
+
+.codeEditorShell {
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+}
+
+.brand,
+.signup-brand,
+.feat,
+.field input,
+.signup-field input,
+.submit-btn,
+.signup-submit-btn,
+.google-btn,
+.signup-google-btn,
+.github-auth-btn,
+.googleAuthMount,
+.btn-primary,
+.btn-outline,
+.feature-icon,
+.roleOption,
+.inviteCard,
+.roomMeta,
+.snapshotMessageInput,
+.snapshotEmptyState,
+.historyComposer,
+.historyTimelineCard,
+.collapsedRailBtn,
+.communityFormField input,
+.communityFormField select,
+.communityFormField textarea,
+.communityFeatureTile,
+.communityControlField select,
+.communityPreviewOverlay,
+.communityEmbedSnippet,
+.communityCommentComposer textarea,
+.communityCommentItem,
+.communityEmbedStatus,
+.dashboardBrand,
+.dashboardNavItem,
+.dashboardUserCard,
+.dashboardLogout,
+.dashboardSearch,
+.dashboardModalForm input,
+.dashboardModalForm select,
+.dashboardModalTextarea,
+.notificationPanel,
+.notificationItem,
+.languageLaunchChip,
+.emptyDashboardState,
+.emptyPanelState,
+.privacyToggle button,
+.communitySearch,
+.settingsIdentity,
+.settingsNavButton,
+.settingsPanelIcon,
+.profileAvatarSection,
+.workspaceFieldInput,
+.workspaceSettingsSubmitBtn,
+.workspaceStandaloneIcon,
+.roomCodeLoaderPrimaryBtn,
+.roomCodeLoaderSecondaryBtn,
+.roomCodeLoaderBadge {
+  border-radius: var(--r-md);
+}
+
+.communityModeTab,
+.communityModalClose,
+.reactPreviewTab,
+.settingsIdentityAvatar,
+.profileAvatarLarge,
+.communityCommentAvatar,
+.presenceAvatar {
+  border-radius: var(--r-sm);
+}
+
+.inviteBadge,
+.rolePill,
+.clientRole,
+.communityComponentBadge,
+.communityComponentMetaPills span,
+.communityTagFilter,
+.communityShelfBadges span,
+.communityLikeBtn,
+.communityTags span,
+.communityCommentKinds button,
+.communityCommentKind,
+.dashboardNavCount,
+.dashboardTerminalGreeting,
+.roomLanguagePill,
+.badge-verified {
+  border-radius: var(--r-xs);
+}
+
+/* Round by function, not by decoration. */
+.presenceStatusDot,
+.collaboratorDot,
+.notificationBadge,
+.roomCarouselDot,
+.historyTimelineDot,
+.pythonTerminalDots span,
+.pythonTerminalResizeHandle::after,
+.roomCodeLoaderSpinner,
+.roomCodeLoaderProgressBar,
+.blob,
+.signup-blob,
+.panel-deco {
+  border-radius: 999px;
+}
+
+.btn-primary,
+.submit-btn,
+.signup-submit-btn,
+.joinBtn {
+  min-height: 38px;
+  justify-content: center;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--app-accent);
+  color: var(--app-on-accent);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: none;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.btn-primary:hover,
+.submit-btn:hover,
+.signup-submit-btn:hover,
+.joinBtn:hover {
+  background: var(--app-accent-hover);
+  color: var(--app-on-accent);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px var(--app-accent-wash);
+}
+
+.btn-primary:active,
+.btn-outline:active,
+.dashboardNavItem:active,
+.themeToggle:active {
+  transform: translateY(1px);
+}
+
+.btn-outline {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-surface);
+  color: var(--app-text-secondary);
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.btn-outline:hover {
+  background: var(--app-surface-hover);
+  border-color: var(--app-border-strong);
+  color: var(--app-text);
+}
+
+/* Workspace shell and navigation */
+.routeLoader,
+.dashboardPage,
+.communityPage,
+.communityProjectPage,
+.workspaceStandalonePage,
+.reactStudioPage,
+.homePageWrapper,
+.mainWrape {
+  background: var(--app-canvas);
+  color: var(--app-text);
+}
+
+.dashboardPage {
+  min-height: 100dvh;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  background: var(--app-canvas);
+}
+
+.dashboardPage::before,
+.workspaceStandalonePage::before {
+  display: none;
+}
+
+.workspaceLayoutPage .workspaceStandalonePage,
+.workspaceLayoutPage .communityPage {
+  padding: 6px 4px;
+}
+
+.dashboardSidebar {
+  top: 10px;
+  height: calc(100dvh - 20px);
+  max-height: calc(100dvh - 20px);
+  padding: 10px;
+  gap: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-lg);
+  background: var(--app-surface);
+  color: var(--app-text);
+  backdrop-filter: none;
+  box-shadow: var(--app-shadow);
+}
+
+.dashboardBrand {
+  gap: 8px;
+  padding: 7px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--app-accent-soft);
+}
+
+.dashboardBrand img {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+}
+
+.dashboardBrandEyebrow {
+  color: var(--app-text-tertiary);
+  font-size: 0.64rem;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.dashboardBrand h2 {
+  color: var(--app-text);
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.dashboardNav {
+  gap: 3px;
+}
+
+.dashboardNavItem {
+  min-height: 36px;
+  gap: 8px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  color: var(--app-text-secondary);
+  font-size: 0.82rem;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.dashboardNavItem:hover {
+  color: var(--app-text);
+  background: var(--app-surface-muted);
+  border-color: transparent;
+}
+
+.dashboardNavItem.active {
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.dashboardNavLabel {
+  gap: 7px;
+}
+
+.dashboardNavLabel svg {
+  width: 15px;
+  height: 15px;
+}
+
+.dashboardNavCount {
+  min-width: 22px;
+  padding: 2px 6px;
+  background: var(--app-surface-muted);
+  color: var(--app-text-secondary);
+  font-size: 0.66rem;
+}
+
+.dashboardNavItem.active .dashboardNavCount {
+  background: var(--app-surface);
+  color: var(--app-accent);
+}
+
+.dashboardSidebarFoot {
+  gap: 7px;
+}
+
+.dashboardUserCard {
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-surface-raised);
+}
+
+.dashboardUserAvatar,
+.settingsIdentityAvatar,
+.profileAvatarLarge,
+.communityCommentAvatar {
+  background: var(--app-accent);
+  color: var(--app-on-accent);
+  box-shadow: none;
+}
+
+.dashboardUserAvatar {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  font-size: 0.78rem;
+}
+
+.dashboardUserCard p {
+  color: var(--app-text);
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.dashboardUserCard span {
+  color: var(--app-text-tertiary);
+  font-size: 0.68rem;
+}
+
+.themeToggle,
+.dashboardLogout {
+  width: 100%;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 650;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.themeToggle {
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-raised);
+  color: var(--app-text-secondary);
+}
+
+.themeToggle:hover {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-hover);
+  color: var(--app-text);
+}
+
+.dashboardLogout {
+  border: 1px solid transparent;
+  background: var(--app-danger-soft);
+  color: var(--app-danger);
+}
+
+.dashboardLogout:hover {
+  border-color: color-mix(in srgb, var(--app-danger) 34%, transparent);
+}
+
+/* Shared workspace content */
+.dashboardShell {
+  width: min(100%, 1440px);
+  padding: 6px 10px 14px;
+}
+
+.dashboardTopbar {
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.dashboardSearch,
+.communitySearch {
+  min-height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-surface);
+  color: var(--app-text-tertiary);
+  box-shadow: none;
+}
+
+.dashboardSearch:focus-within,
+.communitySearch:focus-within {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 3px var(--app-focus);
+}
+
+.dashboardSearch input,
+.communitySearch input {
+  color: var(--app-text);
+  font-size: 0.82rem;
+}
+
+.dashboardSearch input::placeholder,
+.communitySearch input::placeholder,
+.workspaceFieldInput::placeholder,
+.communityFormField input::placeholder,
+.communityFormField textarea::placeholder,
+.snapshotMessageInput::placeholder {
+  color: var(--app-text-tertiary);
+  opacity: 1;
+}
+
+.dashboardTopbarActions {
+  gap: 6px;
+}
+
+.dashboardIconBtn,
+.roomMenuBtn,
+.dashboardMiniBtn,
+.collapsedRailBtn,
+.communityModalClose {
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text-secondary);
+  box-shadow: none;
+}
+
+.dashboardIconBtn:hover,
+.roomMenuBtn:hover,
+.dashboardMiniBtn:hover,
+.collapsedRailBtn:hover,
+.communityModalClose:hover {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-hover);
+  color: var(--app-text);
+}
+
+.dashboardCreateBtn {
+  min-height: 40px;
+  padding: 0 13px;
+  font-size: 0.82rem;
+}
+
+.dashboardContent {
+  gap: 10px;
+}
+
+.dashboardHero,
+.dashboardPanel,
+.dashboardRoomsSection,
+.dashboardModal,
+.workspaceStandaloneHero,
+.workspaceStandaloneContent,
+.workspaceStandaloneCard,
+.communityHero,
+.communityControls,
+.communityCard,
+.communityComponentCard,
+.communitySubmitModalCard,
+.communityProjectHero,
+.communityProjectPreviewCard,
+.communityProjectTabs,
+.communityInfoCard,
+.communityAboutCard,
+.communityDiscussionCard,
+.settingsNavigation,
+.settingsPanelCard,
+.reactEditorCard,
+.reactPreviewShell,
+.historyDrawer {
+  border-color: var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  backdrop-filter: none;
+  box-shadow: var(--app-shadow);
+}
+
+.dashboardHero,
+.dashboardRoomsSection {
+  border-radius: var(--r-lg);
+}
+
+.dashboardHero {
+  padding: 16px;
+}
+
+.dashboardHero::before {
+  display: none;
+}
+
+.dashboardHero h1,
+.settingsPageHead h1 {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: var(--app-text);
+}
+
+.dashboardHero h1 {
+  font-size: clamp(1.45rem, 2.3vw, 1.95rem);
+}
+
+.dashboardHero p,
+.dashboardPanelHead span,
+.settingsCardHead span,
+.workspaceStandaloneCopy p:last-child,
+.workspaceStandaloneStat span {
+  color: var(--app-text-secondary);
+}
+
+.dashboardEyebrow,
+.languageCarouselEyebrow,
+.workspaceStandaloneEyebrow,
+.settingsPageEyebrow,
+.communityEyebrow,
+.reactStudioEyebrow,
+.editorTopbarEyebrow,
+.snapshotPanelEyebrow,
+.roomCodeLoaderEyebrow {
+  color: var(--app-accent);
+}
+
+.dashboardActivityNote,
+.roomLiveTag,
+.dashboardTerminalPrompt {
+  color: var(--app-accent) !important;
+}
+
+.dashboardTerminalGreeting {
+  border-color: var(--app-border);
+  background: var(--app-surface-muted);
+  color: var(--app-text-secondary);
+  box-shadow: none;
+}
+
+.dashboardTerminalCursor {
+  background: var(--app-accent);
+}
+
+.notificationPanel,
+.notificationItem,
+.onboardingCard,
+.historyComposer,
+.historyTimelineCard,
+.historyDotTooltip {
+  border-color: var(--app-border);
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  box-shadow: var(--app-shadow-raised);
+}
+
+.notificationItem.unread,
+.historyTimelineCard.active {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+}
+
+.notificationItemTop strong,
+.emptyDashboardState h4,
+.snapshotTreeTopline p,
+.onboardingCard h3 {
+  color: var(--app-text);
+}
+
+.notificationItemTop span,
+.notificationItem small,
+.notificationItem p,
+.onboardingCard p,
+.historyDotTooltip span,
+.roomCarouselStatus {
+  color: var(--app-text-secondary);
+}
+
+.onboardingBackdrop,
+.dashboardModalBackdrop,
+.historyDrawerBackdrop {
+  background: var(--app-overlay);
+}
+
+.onboardingSpotlight {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 9999px var(--app-overlay), 0 0 0 2px var(--app-focus);
+}
+
+.dashboardRoomsSection {
+  min-height: 260px;
+  padding: 12px;
+}
+
+.dashboardPanelHead {
+  margin-bottom: 10px;
+}
+
+.dashboardPanelHead h3 {
+  color: var(--app-text);
+  font-size: 0.96rem;
+}
+
+.languageCarouselSection {
+  padding: 12px 0 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-lg);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+}
+
+.languageCarouselHead {
+  padding: 0 14px 10px;
+  margin-bottom: 10px;
+  border-color: var(--app-border);
+}
+
+.languageCarouselHint,
+.languageLaunchMeta small,
+.roomMetaText {
+  color: var(--app-text-tertiary);
+}
+
+.languageCarouselViewport::before {
+  background: linear-gradient(90deg, var(--app-surface), transparent);
+}
+
+.languageCarouselViewport::after {
+  background: linear-gradient(270deg, var(--app-surface), transparent);
+}
+
+.languageCarouselTrack {
+  gap: 10px;
+  padding: 2px 14px 6px;
+}
+
+.languageLaunchChip {
+  min-width: 190px;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  box-shadow: none;
+  backdrop-filter: none;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.languageLaunchChip:hover {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+  transform: translateY(-1px);
+  box-shadow: none;
+}
+
+.languageLaunchIcon {
+  width: 31px;
+  height: 31px;
+  border-color: var(--app-border);
+  background: var(--app-surface-muted);
+}
+
+.languageLaunchChip:hover .languageLaunchIcon {
+  background: var(--app-accent);
+  color: var(--app-on-accent);
+  box-shadow: none;
+}
+
+.languageLaunchMeta strong {
+  color: var(--app-text);
+  font-size: 0.78rem;
+}
+
+.roomGrid {
+  gap: 10px;
+}
+
+.roomCard {
+  min-height: 216px;
+  padding: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-surface-raised);
+}
+
+.roomCard:hover {
+  border-color: var(--app-accent);
+  transform: translateY(-2px);
+  box-shadow: var(--app-shadow-raised);
+}
+
+.roomCardGlow {
+  display: none;
+}
+
+.roomCardHeader h4 {
+  color: var(--app-text);
+  font-size: 0.88rem;
+}
+
+.roomLanguagePill,
+.roomLanguagePill.vanilla,
+.roomLanguagePill.react,
+.roomLanguagePill.python,
+.roomLanguagePill.c,
+.roomLanguagePill.cpp {
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.collaboratorDot {
+  border-color: var(--app-surface-raised);
+  background: var(--app-accent);
+  color: var(--app-on-accent);
+}
+
+.roomCardFooter {
+  margin-top: 10px;
+}
+
+.dashboardMiniBtn {
+  height: 36px;
+  font-size: 0.7rem;
+}
+
+.roomOpenBtn {
+  min-width: 88px;
+  height: 38px;
+  padding-inline: 12px;
+  font-size: 0.8rem;
+}
+
+.emptyDashboardState,
+.emptyPanelState,
+.snapshotEmptyState {
+  padding: 16px;
+  border-color: var(--app-border-strong);
+  border-radius: var(--r-md);
+  background: var(--app-surface-muted);
+  color: var(--app-text-secondary);
+}
+
+.skeletonCard {
+  background: linear-gradient(90deg, var(--app-surface-muted), var(--app-surface-hover), var(--app-surface-muted));
+  background-size: 200% 100%;
+}
+
+.dashboardModal {
+  padding: 16px;
+  border-radius: var(--r-lg);
+}
+
+.dashboardModalForm label,
+.dashboardFieldLabel {
+  color: var(--app-text-secondary);
+  font-size: 0.8rem;
+}
+
+.dashboardModalForm input,
+.dashboardModalForm select,
+.dashboardModalTextarea,
+.snapshotMessageInput,
+.modeSelect,
+.inputWrapper input {
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+}
+
+.privacyToggle button,
+.reactPreviewTab,
+.communityModeTab,
+.communityTagFilter,
+.communityLikeBtn,
+.communityShelfBadges span,
+.communityTags span,
+.communityComponentMetaPills span,
+.communityComponentBadge {
+  border-color: var(--app-border);
+  background: var(--app-surface-muted);
+  color: var(--app-text-secondary);
+}
+
+.privacyToggle button.active,
+.reactPreviewTab.active,
+.communityModeTab.active,
+.communityTagFilter.active,
+.communityLikeBtn.active {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+/* Compact settings */
+.workspaceStandaloneShell {
+  gap: 12px;
+}
+
+.workspaceStandaloneTopbar {
+  gap: 10px;
+}
+
+.settingsPageHead {
+  margin-top: 0;
+}
+
+.settingsPageEyebrow {
+  margin-bottom: 3px;
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+}
+
+.settingsPageHead h1 {
+  font-size: clamp(1.65rem, 3vw, 1.9rem);
+  line-height: 1.05;
+}
+
+.settingsPageSub {
+  margin-top: 4px;
+  color: var(--app-text-secondary);
+  font-size: 0.8rem;
+}
+
+.settingsLayoutContainer {
+  width: min(100%, 980px);
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 0;
+}
+
+.settingsNavigation {
+  top: 10px;
+  padding: 10px;
+  gap: 10px;
+  border-radius: var(--r-lg);
+}
+
+.settingsIdentity {
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-accent-soft);
+}
+
+.settingsIdentityAvatar {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  font-size: 0.88rem;
+}
+
+.settingsIdentityMeta strong {
+  color: var(--app-text);
+  font-size: 0.78rem;
+}
+
+.settingsIdentityMeta span {
+  color: var(--app-text-tertiary);
+  font-size: 0.66rem;
+}
+
+.settingsNavList {
+  gap: 3px;
+}
+
+.settingsNavButton {
+  min-height: 36px;
+  gap: 8px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  color: var(--app-text-secondary);
+  font-size: 0.8rem;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.settingsNavButton:hover {
+  color: var(--app-text);
+  background: var(--app-surface-muted);
+}
+
+.settingsNavButton.active {
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.settingsNavButton svg {
+  width: 15px;
+  height: 15px;
+}
+
+.settingsNavFooter {
+  padding-top: 8px;
+  border-color: var(--app-border);
+}
+
+.settingsPanelCard {
+  max-width: 720px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+}
+
+.settingsPanelCard::before {
+  background: radial-gradient(ellipse 34% 60% at 96% 0%, var(--app-accent-wash), transparent 70%);
+}
+
+.settingsPanelHeader {
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-color: var(--app-border);
+}
+
+.settingsPanelIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+}
+
+.profileIcon,
+.securityIcon {
+  border-color: var(--app-border);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.settingsPanelIcon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.settingsPanelHeader h4 {
+  color: var(--app-text);
+  font-size: 1rem;
+}
+
+.settingsPanelHeader p {
+  margin-top: 2px;
+  color: var(--app-text-secondary);
+  font-size: 0.76rem;
+}
+
+.profileAvatarSection {
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-surface-raised);
+}
+
+.profileAvatarLarge {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  font-size: 1rem;
+}
+
+.profileAvatarMeta h5 {
+  color: var(--app-text-secondary);
+  font-size: 0.78rem;
+}
+
+.profileAvatarMeta p {
+  margin: 2px 0 4px;
+  color: var(--app-text-tertiary);
+  font-size: 0.72rem;
+}
+
+.badge-verified {
+  padding: 2px 6px;
+  border-color: color-mix(in srgb, var(--app-success) 30%, transparent);
+  border-radius: var(--r-xs);
+  background: var(--app-success-soft);
+  color: var(--app-success);
+  font-size: 0.62rem;
+}
+
+.workspaceSettingsForm {
+  max-width: 520px;
+  gap: 8px;
+}
+
+.formGroup {
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.fieldLabel {
+  gap: 5px;
+}
+
+.fieldTitle,
+.workspaceFieldTitle {
+  color: var(--app-text-secondary);
+  font-size: 0.78rem;
+}
+
+.fieldDescription,
+.workspaceFieldHint {
+  color: var(--app-text-tertiary);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.workspaceFieldInput {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.workspaceFieldInput:focus {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 3px var(--app-focus);
+  transform: none;
+}
+
+.passwordToggleBtn {
+  right: 8px;
+  color: var(--app-text-tertiary);
+}
+
+.passwordToggleBtn:hover {
+  background: var(--app-surface-hover);
+  color: var(--app-text);
+}
+
+.workspaceSettingsSubmitBtn {
+  min-height: 40px;
+  justify-self: start;
+  margin-top: 2px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  font-size: 0.78rem;
+}
+
+/* ── Community hub ───────────────────────────────────────────────────────
+   A catalog, not a marketing page. The hero stops being a box, the display
+   type comes down to reading size, and hierarchy is carried by weight and
+   color instead of scale. */
+
+.communityPage {
+  min-height: 100dvh;
+  padding: 14px 16px 24px;
+}
+
+.communityTopbar,
+.communityHero,
+.communityShelf {
+  width: min(1280px, 100%);
+}
+
+.communityTopbar {
+  gap: 8px;
+}
+
+.communityBackBtn {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 0.74rem;
+}
+
+.communitySearch {
+  min-height: 32px;
+  max-width: 380px;
+  padding: 0 10px;
+  gap: 6px;
+}
+
+.communitySearch svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.communitySearch input {
+  font-size: 0.78rem;
+}
+
+/* The hero is a header band, not a card. */
+.communityHero,
+.communityHubHero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 0 0 12px;
+  border: none;
+  border-bottom: 1px solid var(--app-border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.communityHero .communityEyebrow,
+.communityProjectHero .communityEyebrow,
+.communityComponentDetailHero .communityEyebrow,
+.communitySubmitModalHead .communityEyebrow,
+.communityEyebrow {
+  color: var(--app-accent);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.communityHero h1 {
+  max-width: 46ch;
+  margin: 5px 0 0;
+  color: var(--app-text);
+  font-size: clamp(1.15rem, 1.9vw, 1.38rem);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.communityHero p {
+  max-width: 62ch;
+  margin: 5px 0 0;
+  color: var(--app-text-secondary);
+  font-size: 0.775rem;
+  line-height: 1.5;
+}
+
+.communityModeTabs {
+  display: inline-flex;
+  gap: 2px;
+  margin-top: 11px;
+  padding: 2px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-surface-muted);
+}
+
+.communityModeTab {
+  min-height: 27px;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--app-text-secondary);
+  font-size: 0.735rem;
+  font-weight: 600;
+}
+
+.communityModeTab svg {
+  width: 13px;
+  height: 13px;
+}
+
+.communityModeTab.active {
+  border-color: var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  box-shadow: var(--app-shadow);
+}
+
+.communityModeTab:hover:not(.active) {
+  color: var(--app-text);
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Metrics read as a divided strip, not three stacked boxes. */
+.communityHeroStats,
+.communityHeroStatsWide {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  align-self: flex-end;
+}
+
+.communityHeroStats article {
+  display: grid;
+  gap: 2px;
+  padding: 0 14px;
+  border: none;
+  border-left: 1px solid var(--app-border);
+  border-radius: 0;
+  background: none;
+}
+
+.communityHeroStats article:first-child {
+  border-left: none;
+  padding-left: 0;
+}
+
+.communityHeroStats article:last-child {
+  padding-right: 0;
+}
+
+.communityHeroStats span {
+  color: var(--app-text-tertiary);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.communityHeroStats strong {
+  margin-top: 0;
+  color: var(--app-text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.communityShelf {
+  margin-top: 14px;
+}
+
+.communityControls {
+  margin-bottom: 10px;
+  padding: 9px 10px;
+  border-radius: var(--r-md);
+  background: var(--app-surface);
+  box-shadow: none;
+}
+
+.communityControlsHead {
+  align-items: center;
+  color: var(--app-text);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.communityControlsHead > div:first-child {
+  display: grid;
+  gap: 1px;
+}
+
+.communityControlsHead > div:first-child > span {
+  color: var(--app-text-secondary);
+  font-size: 0.7rem;
+  font-weight: 450;
+  line-height: 1.35;
+}
+
+.communityActionsRow {
+  gap: 6px;
+}
+
+.communityPublishBtn {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 0.72rem;
+}
+
+.communityFilterToggle,
+.communityClearFilters {
+  gap: 5px;
+  color: var(--app-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.communityFilterToggle svg,
+.communityClearFilters svg {
+  width: 13px;
+  height: 13px;
+}
+
+.communityFilterToggle:hover,
+.communityClearFilters:hover {
+  color: var(--app-accent);
+}
+
+.communityControlsRow {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 7px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--app-border);
+}
+
+.communityControlField {
+  gap: 3px;
+}
+
+.communityControlField span,
+.communityFormField span {
+  color: var(--app-text-tertiary);
+  font-size: 0.615rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+
+.communityControlField select,
+.communityFormField input,
+.communityFormField select,
+.communityFormField textarea {
+  min-height: 31px;
+  padding: 5px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-sm);
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  font-size: 0.755rem;
+}
+
+.communityControlField select:focus,
+.communityFormField input:focus,
+.communityFormField select:focus,
+.communityFormField textarea:focus {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 2px var(--app-focus);
+}
+
+.communityTagFilters {
+  gap: 5px;
+  margin-top: 9px;
+}
+
+.communityShelfHead {
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 9px;
+}
+
+.communityShelfHead h2 {
+  color: var(--app-text);
+  font-size: 0.9rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.communityShelfHead > div:first-child > span,
+.communityShelfHead span {
+  color: var(--app-text-secondary);
+  font-size: 0.715rem;
+}
+
+.communityShelfBadges {
+  gap: 4px;
+}
+
+.communityShelfBadges span,
+.communityTagFilter,
+.communityTags span,
+.communityComponentMetaPills span,
+.communityComponentBadge {
+  padding: 3px 6px;
+  font-size: 0.635rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.communityShelfBadges span svg,
+.communityTagFilter svg {
+  width: 12px;
+  height: 12px;
+}
+
+.communityComponentGrid,
+.communityGrid {
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  gap: 10px;
+}
+
+.communityComponentCard,
+.communityCard {
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-lg);
+  background: var(--app-surface);
+  box-shadow: none;
+  transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.communityComponentCard:hover,
+.communityCard:hover {
+  border-color: var(--app-border-strong);
+  transform: translateY(-1px);
+  box-shadow: var(--app-shadow);
+}
+
+.communityComponentCard:active,
+.communityCard:active {
+  transform: translateY(0);
+}
+
+.communityComponentPreview,
+.communityPreviewShell {
+  aspect-ratio: 16 / 10;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-preview-canvas);
+}
+
+.communityComponentPreview iframe,
+.communityPreviewShell iframe,
+.communityModalPreview iframe,
+.communityProjectPreviewCard iframe {
+  background: var(--app-preview-canvas);
+}
+
+.communityComponentPreview:hover .communityPreviewOverlay,
+.communityPreviewShell:hover .communityPreviewOverlay,
+.communityComponentPreview:focus-visible .communityPreviewOverlay,
+.communityPreviewShell:focus-visible .communityPreviewOverlay {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.communityPreviewOverlay {
+  inset: auto 6px 6px 6px;
+  padding: 4px 7px;
+  border-radius: var(--r-sm);
+  background: rgba(20, 19, 16, 0.88);
+  color: #f7f6f3;
+  font-size: 0.665rem;
+  font-weight: 600;
+}
+
+.communityComponentBody,
+.communityCardBody {
+  gap: 5px;
+  padding: 9px 10px 10px;
+}
+
+.communityComponentTopline,
+.communityCardTopline {
+  gap: 5px;
+}
+
+.communityLikeBtn {
+  min-height: 22px;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: var(--r-xs);
+  font-size: 0.655rem;
+  font-weight: 600;
+}
+
+.communityLikeBtn svg {
+  width: 11px;
+  height: 11px;
+}
+
+.communityComponentBody h3,
+.communityCardBody h3 {
+  margin: 3px 0 0;
+  color: var(--app-text);
+  font-size: 0.845rem;
+  font-weight: 620;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+
+.communityComponentBody p,
+.communityCardBody p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--app-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.communityMetaRow {
+  gap: 8px;
+  margin-top: 1px;
+  color: var(--app-text-tertiary);
+  font-size: 0.69rem;
+}
+
+.communityMetaRow span {
+  gap: 3px;
+}
+
+.communityMetaRow svg {
+  width: 11px;
+  height: 11px;
+}
+
+.communityTags,
+.communityComponentMetaPills {
+  gap: 4px;
+  padding-top: 3px;
+}
+
+.communityEmptyState {
+  padding: 20px 16px;
+  font-size: 0.76rem;
+}
+
+.communityModal {
+  padding: 9px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-xl);
+  background: var(--app-surface);
+  color: var(--app-text);
+  box-shadow: var(--app-shadow-raised);
+}
+
+.communitySubmitModalCard {
+  padding: 13px;
+  border-radius: var(--r-lg);
+}
+
+.communitySubmitModalHead h3 {
+  color: var(--app-text);
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.communitySubmitForm {
+  gap: 8px;
+}
+
+.communitySubmitGrid {
+  gap: 7px;
+}
+
+.communitySubmitRoomHint {
+  padding: 7px 9px;
+  border-color: var(--app-border);
+  border-radius: var(--r-sm);
+  background: var(--app-accent-soft);
+  font-size: 0.73rem;
+}
+
+.communitySubmitRoomHint strong {
+  color: var(--app-text);
+}
+
+.communitySubmitRoomHint span {
+  color: var(--app-text-secondary);
+}
+
+/* Community details */
+.communityProjectPage {
+  min-height: 100dvh;
+  padding: 14px 16px 24px;
+  background: var(--app-canvas);
+}
+
+.communityProjectShell {
+  width: min(1180px, 100%);
+}
+
+.communityProjectTopbar {
+  gap: 8px;
+}
+
+.communityProjectActions {
+  gap: 6px;
+}
+
+.communityProjectHero,
+.communityComponentDetailHero {
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 0.32fr);
+  gap: 14px;
+  margin-top: 12px;
+  padding: 0 0 12px;
+  border: none;
+  border-bottom: 1px solid var(--app-border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.communityProjectHero h1,
+.communityComponentDetailHero h1 {
+  margin-top: 5px;
+  color: var(--app-text);
+  font-size: clamp(1.15rem, 1.9vw, 1.38rem);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.communityProjectHero p,
+.communityComponentDetailHero p {
+  max-width: 62ch;
+  margin-top: 5px;
+  color: var(--app-text-secondary);
+  font-size: 0.775rem;
+  line-height: 1.5;
+}
+
+.communityComponentSpecCard {
+  gap: 5px;
+  padding: 9px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  background: var(--app-surface-raised);
+}
+
+.communityComponentSpecCard strong,
+.communityComponentSpecCard span {
+  color: var(--app-text-secondary);
+  font-size: 0.68rem;
+}
+
+.communityComponentSpecCard code,
+.communityEmbedSnippet {
+  border-color: var(--app-border);
+  background: var(--app-surface-muted);
+  color: var(--app-text);
+}
+
+.communityProjectStage {
+  margin-top: 10px;
+}
+
+.communityProjectPreviewCard {
+  border-radius: var(--r-lg);
+}
+
+.communityComponentPreviewCard {
+  min-height: 340px;
+}
+
+.communityProjectTabs {
+  display: inline-flex;
+  margin-top: 10px;
+  padding: 2px;
+  border-radius: var(--r-md);
+  background: var(--app-surface-muted);
+  box-shadow: none;
+}
+
+.communityProjectTab {
+  min-height: 27px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  color: var(--app-text-secondary);
+  font-size: 0.735rem;
+  font-weight: 600;
+}
+
+.communityProjectTab.active {
+  background: var(--app-surface);
+  color: var(--app-text);
+  box-shadow: var(--app-shadow);
+}
+
+.communityProjectContent {
+  grid-template-columns: minmax(0, 1fr) 270px;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.communityThreadColumn,
+.communitySidebarColumn {
+  gap: 10px;
+}
+
+.communityInfoCard,
+.communityAboutCard,
+.communityDiscussionCard {
+  padding: 11px 12px;
+  border-radius: var(--r-lg);
+  box-shadow: none;
+}
+
+.communityInfoCard h3,
+.communityAboutCard h2,
+.communityDiscussionHead h2 {
+  color: var(--app-text);
+  font-size: 0.85rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.communityInfoCard p,
+.communityAboutCard p,
+.communityInfoList,
+.communityCommentItem p {
+  color: var(--app-text-secondary);
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+.communityFeatureGrid {
+  gap: 7px;
+}
+
+.communityFeatureTile {
+  gap: 5px;
+  padding: 6px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-sm);
+  background: var(--app-surface-raised);
+  color: var(--app-text-secondary);
+  font-size: 0.72rem;
+}
+
+.communityFeatureTile svg {
+  color: var(--app-accent);
+}
+
+.communityCommentComposer,
+.communityCommentItem {
+  border-color: var(--app-border);
+  background: var(--app-surface-raised);
+}
+
+.communityCommentComposer textarea {
+  border-color: var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+}
+
+/* Editor chrome and official Monaco theme handoff */
+.mainWrape {
+  min-height: 100dvh;
+}
+
+.aside,
+.editorTopbar,
+.editorContainer,
+.reactEditorCard,
+.reactPreviewShell,
+.pythonTerminalDock,
+.previwcolapsstyle {
+  border-color: var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  box-shadow: var(--app-shadow);
+}
+
+.editorTopbar {
+  gap: 10px;
+  padding: 9px 11px;
+}
+
+.editorTopbarMeta h2,
+.reactStudioHeader h1,
+.reactEditorHeader,
+.reactPreviewHeader,
+.pythonTerminalTitle {
+  color: var(--app-text);
+}
+
+.editorTopbarBtn {
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 0.76rem;
+}
+
+.aside {
+  padding: 10px 8px;
+}
+
+.roomMeta,
+.client,
+.historyComposer,
+.historyTimelineCard {
+  border-color: var(--app-border);
+  background: var(--app-surface-raised);
+}
+
+.client:hover {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-hover);
+}
+
+.roomIdLabel,
+.leaderHint,
+.editorInviteHint,
+.snapshotTreeMeta,
+.pythonTerminalMeta,
+.reactStudioIntro {
+  color: var(--app-text-secondary);
+}
+
+.rolePill,
+.clientRole,
+.clientRole.leader,
+.snapshotCheckoutBtn,
+.pythonTerminalTab.active {
+  border-color: var(--app-border);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.editorWrap {
+  gap: 8px;
+  padding: 8px;
+}
+
+.editorContainer {
+  border-radius: var(--r-md);
+  background: var(--app-surface-raised);
+}
+
+.editorContainer:focus-within {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 2px var(--app-focus);
+  transform: none;
+}
+
+.editorHeader {
+  padding: 8px 10px;
+  border-color: var(--app-border);
+  background: var(--app-surface-muted);
+  color: var(--app-text);
+  font-size: 0.78rem;
+}
+
+.codeEditorShell,
+.monacoEditorShell .monaco-editor,
+.monacoEditorShell .monaco-editor-background,
+.monacoEditorShell .monaco-editor .margin {
+  background: var(--app-editor-canvas) !important;
+  background-color: var(--app-editor-canvas) !important;
+}
+
+.collapsed-tab,
+.collapsedRailBtn,
+.toggle-btn,
+.snapshotMessageInput,
+.historyDotTooltip {
+  border-color: var(--app-border);
+  background: var(--app-surface-raised);
+  color: var(--app-text-secondary);
+}
+
+.historyDrawer {
+  border-radius: var(--r-lg);
+}
+
+.historyTimelineDot,
+.historyTimelineDot.active {
+  background: var(--app-accent);
+  box-shadow: 0 0 0 4px var(--app-accent-wash);
+}
+
+.historyTimelineConnector {
+  background: var(--app-border);
+}
+
+.presenceAvatar {
+  border-color: var(--app-surface);
+}
+
+.presenceAvatar::after {
+  border-color: var(--app-border);
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+}
+
+.reactStudioPage {
+  padding: 14px;
+  background:
+    radial-gradient(circle at 12% -12%, var(--app-accent-wash), transparent 34%),
+    var(--app-canvas);
+}
+
+.reactStudioHeader {
+  margin-bottom: 12px;
+  gap: 12px;
+}
+
+.reactStudioHeader h1 {
+  font-size: clamp(1.7rem, 3vw, 2.3rem);
+}
+
+.reactStudioLayout {
+  gap: 12px;
+  min-height: calc(100dvh - 124px);
+}
+
+.reactStudioEditors {
+  gap: 10px;
+}
+
+.reactEditorCard,
+.reactPreviewShell {
+  border-radius: var(--r-md);
+}
+
+.reactEditorHeader,
+.reactPreviewHeader {
+  padding: 8px 10px;
+  border-color: var(--app-border);
+  background: var(--app-surface-muted);
+  font-size: 0.78rem;
+}
+
+.reactPreviewTab {
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  font-size: 0.72rem;
+}
+
+.reactConsolePanel,
+.pythonTerminalContent,
+.pythonTerminalOutput,
+.pythonTerminalComposer {
+  background: var(--app-surface-raised);
+  color: var(--app-text-secondary);
+}
+
+.reactConsolePanel {
+  padding: 10px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+/* Join and standalone workspace cards */
+.homePageWrapper {
+  min-height: 100dvh;
+  background:
+    radial-gradient(circle at 12% -12%, var(--app-accent-wash), transparent 34%),
+    var(--app-canvas);
+}
+
+.homePageWrapper::before {
+  display: none;
+}
+
+.formWrapper,
+.invitePanel,
+.inviteCard {
+  border-color: var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  box-shadow: var(--app-shadow-raised);
+  backdrop-filter: none;
+}
+
+.formWrapper {
+  max-width: 390px;
+  padding: 24px 22px;
+  border-radius: var(--r-lg);
+}
+
+.mainlabel,
+.modeLabel,
+.createInfo,
+.roleHint,
+.inviteText {
+  color: var(--app-text-secondary);
+}
+
+.roleOption {
+  border-color: var(--app-border);
+  background: var(--app-surface-raised);
+  color: var(--app-text-secondary);
+}
+
+.roleOption.active,
+.roleOption:hover {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+/* ── Auth surfaces ───────────────────────────────────────────────────────
+   Sign-in and sign-up shipped their own violet/cyan glassmorphism, which
+   ignored the theme and fought the jade accent. They join the token system
+   here: one accent, no drifting blur blobs, no gradient headline. */
+
+.auth-root,
+.signup-root {
+  min-height: 100dvh;
+  background: var(--app-canvas);
+  color: var(--app-text);
+}
+
+.bg-blobs,
+.signup-blobs,
+.panel-deco {
+  display: none;
+}
+
+.auth-header,
+.signup-header {
+  padding: 18px 0 0;
+}
+
+.brand,
+.signup-brand {
+  gap: 9px;
+  padding: 7px 10px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.brand-name,
+.signup-brand-name {
+  color: var(--app-text);
+  font-size: 0.94rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.brand-sub,
+.signup-brand-sub {
+  color: var(--app-text-tertiary);
+  font-size: 0.72rem;
+}
+
+.auth-main,
+.signup-main {
+  width: min(1080px, calc(100% - 40px));
+  padding: 40px 0 28px;
+  gap: 48px;
+}
+
+/* Weight and colour carry the hierarchy, not scale. */
+.hero-title {
+  color: var(--app-text);
+  font-size: clamp(1.85rem, 3.4vw, 2.6rem);
+  font-weight: 680;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  margin-bottom: 12px;
+}
+
+.hero-title span {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: var(--app-accent);
+  animation: none;
+}
+
+.hero-desc {
+  max-width: 52ch;
+  color: var(--app-text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+/* A divided row instead of three identical boxes. */
+.feature-row {
+  gap: 0;
+  margin-top: 22px;
+  border-top: 1px solid var(--app-border);
+}
+
+.feat {
+  padding: 12px 16px 0 16px;
+  border: none;
+  border-left: 1px solid var(--app-border);
+  border-radius: 0;
+  background: none;
+  color: var(--app-text-secondary);
+  box-shadow: none;
+}
+
+.feat:first-child {
+  padding-left: 0;
+  border-left: none;
+}
+
+.feat strong {
+  color: var(--app-text);
+  font-size: 0.82rem;
+  font-weight: 650;
+  margin-bottom: 2px;
+}
+
+.feat span {
+  color: var(--app-text-tertiary);
+  font-size: 0.775rem;
+}
+
+.auth-panel,
+.signup-panel {
+  width: min(100%, 420px);
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  backdrop-filter: none;
+  box-shadow: var(--app-shadow);
+}
+
+.panel-inner,
+.signup-panel-inner {
+  padding: 22px 20px 18px;
+}
+
+.auth-form,
+.signup-form {
+  gap: 12px;
+}
+
+.form-title,
+.signup-form-title {
+  margin: 0 0 4px;
+  color: var(--app-text);
+  font-size: 1.3rem;
+  font-weight: 660;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.label,
+.signup-label {
+  color: var(--app-text-secondary);
+  font-size: 0.775rem;
+  font-weight: 600;
+}
+
+.field input,
+.signup-field input {
+  padding: 9px 11px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  font-size: 0.85rem;
+}
+
+.field input::placeholder,
+.signup-field input::placeholder {
+  color: var(--app-text-tertiary);
+}
+
+.field input:focus,
+.signup-field input:focus {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 3px var(--app-focus);
+  transform: none;
+}
+
+.submit-btn,
+.signup-submit-btn {
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  background: var(--app-accent);
+  color: var(--app-on-accent);
+  font-size: 0.85rem;
+  font-weight: 650;
+  box-shadow: none;
+}
+
+.submit-btn:hover,
+.signup-submit-btn:hover {
+  background: var(--app-accent-hover);
+  box-shadow: none;
+}
+
+.google-btn,
+.signup-google-btn,
+.github-auth-btn {
+  padding: 9px 14px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-raised);
+  color: var(--app-text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.google-btn:hover,
+.signup-google-btn:hover,
+.github-auth-btn:hover {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-hover);
+  color: var(--app-text);
+}
+
+.divider,
+.signup-divider {
+  color: var(--app-text-tertiary);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+}
+
+.divider::before,
+.signup-divider::before {
+  background: var(--app-border);
+}
+
+.divider span,
+.signup-divider span {
+  background: var(--app-surface);
+}
+
+.switch-row,
+.signup-switch {
+  color: var(--app-text-secondary);
+  font-size: 0.8rem;
+}
+
+.link-btn,
+.signup-link-btn {
+  color: var(--app-accent);
+  font-weight: 650;
+}
+
+.link-btn:hover,
+.signup-link-btn:hover {
+  color: var(--app-accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.auth-footer,
+.signup-footer {
+  color: var(--app-text-tertiary);
+  font-size: 0.74rem;
+}
+
+/* Below 980px App.css stacks the feature row, so the vertical rules have to
+   become horizontal ones or they stair-step down the left edge. */
+@media (max-width: 980px) {
+  .feature-row {
+    margin-top: 18px;
+    border-top: none;
+  }
+
+  .feat,
+  .feat:first-child {
+    padding: 9px 0;
+    border-left: none;
+    border-top: 1px solid var(--app-border);
+  }
+}
+
+/* Responsive density keeps touch controls comfortable. */
+@media (max-width: 1180px) {
+  .dashboardPage {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboardSidebar {
+    position: static;
+    height: auto;
+    max-height: none;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .dashboardNav {
+    min-width: 0;
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .dashboardNav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dashboardNavItem {
+    width: auto;
+    flex: 0 0 auto;
+  }
+
+  .dashboardNavCount,
+  .dashboardUserCard {
+    display: none;
+  }
+
+  .dashboardSidebarFoot {
+    margin-top: 0;
+    flex-direction: row;
+  }
+
+  .themeToggle,
+  .dashboardLogout {
+    width: 36px;
+    min-width: 36px;
+    padding: 0;
+  }
+
+  .themeToggle span,
+  .dashboardLogout:not(:focus-visible) {
+    font-size: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  .settingsLayoutContainer,
+  .communityProjectContent,
+  .communityProjectHero,
+  .communityComponentDetailHero {
+    grid-template-columns: 1fr;
+  }
+
+  .settingsNavigation {
+    padding: 9px;
+  }
+
+  .settingsPanelCard {
+    max-width: none;
+    padding: 14px;
+  }
+
+  .communityHero {
+    align-items: flex-start;
+    grid-template-columns: 1fr;
+  }
+
+  .communityHeroStats,
+  .communityHeroStatsWide {
+    align-self: flex-start;
+  }
+}
+
+@media (max-width: 720px) {
+  body {
+    font-size: 14px;
+  }
+
+  .dashboardPage {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .dashboardSidebar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 8px;
+  }
+
+  .dashboardBrand > div,
+  .dashboardNavItem .dashboardNavCount {
+    display: none;
+  }
+
+  .dashboardBrand {
+    padding: 3px;
+    background: transparent;
+  }
+
+  .dashboardBrand img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .dashboardNavItem {
+    min-width: 36px;
+    justify-content: center;
+    padding: 0 9px;
+  }
+
+  .dashboardNavLabel {
+    gap: 5px;
+  }
+
+  .dashboardNavLabel svg {
+    flex: 0 0 auto;
+  }
+
+  .dashboardShell,
+  .workspaceStandalonePage,
+  .communityPage,
+  .communityProjectPage,
+  .reactStudioPage {
+    padding: 8px;
+  }
+
+  .dashboardTopbar,
+  .communityTopbar,
+  .workspaceStandaloneTopbar,
+  .communityProjectTopbar,
+  .communityProjectActions,
+  .communityShelfHead,
+  .communityControlsHead {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dashboardTopbarActions,
+  .communityActionsRow,
+  .communityProjectActions {
+    justify-content: stretch;
+  }
+
+  .communitySearch {
+    max-width: none;
+  }
+
+  /* Wrapping a divided strip leaves an orphaned rule indenting row two,
+     so below 720px the metrics become a plain two-up grid. */
+  .communityHeroStats,
+  .communityHeroStatsWide {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+  }
+
+  .communityHeroStats article {
+    padding: 0;
+    border-left: none;
+  }
+
+  .communityComponentGrid,
+  .communityGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .communityComponentPreview,
+  .communityPreviewShell {
+    aspect-ratio: 16 / 9;
+  }
+
+  .communityComponentPreviewCard {
+    min-height: 260px;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .btn-primary,
+  .btn-outline,
+  .dashboardNavItem,
+  .settingsNavButton,
+  .themeToggle,
+  .dashboardLogout,
+  .communityModeTab,
+  .communityFilterToggle,
+  .communityLikeBtn,
+  .communityProjectTab,
+  .workspaceFieldInput,
+  .communityControlField select,
+  .communityFormField input,
+  .communityFormField select {
+    min-height: 44px;
+  }
+
+  .communityPreviewOverlay {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .btn-primary,
+  .btn-outline,
+  .dashboardNavItem,
+  .communityComponentCard,
+  .communityCard,
+  .roomCard,
+  .languageLaunchChip {
+    transition: none;
+  }
+}
