@@ -54,7 +54,13 @@ const sanitizeTools = (tools = {}) => Object.fromEntries(TOOLS.map((tool) => {
   }];
 }));
 
-const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
+const passThrough = (req, res, next) => next();
+
+// limiters: from utils/rateLimit.js. The helper's long-poll and progress
+// events get a high ceiling (agentHelper) that normal use never reaches;
+// pairing and task creation get tighter ones.
+const createAgentHub = ({ io, provider, mcpUrl, appUrl, limiters = {} }) => {
+  const limit = (name) => limiters[name] || passThrough;
   const links = new Map(); // deviceCode → { userCode, hostname, expiresAt, status, userId, token }
   const agents = new Map(); // agentId → agent
   const roomTasks = new Map(); // roomId → [task]
@@ -198,7 +204,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
   router.use(express.json({ limit: '1mb' }));
 
   // ----- Pairing (device-code flow) -----
-  router.post('/link/start', (req, res) => {
+  router.post('/link/start', limit('agentLink'), (req, res) => {
     const deviceCode = id(24);
     const userCode = newUserCode();
     links.set(deviceCode, {
@@ -246,7 +252,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
     return res.json({ ok: true });
   });
 
-  router.post('/link/poll', (req, res) => {
+  router.post('/link/poll', limit('agentLinkPoll'), (req, res) => {
     const link = links.get(req.body?.deviceCode);
     if (!link || link.expiresAt < Date.now() || link.collected) return res.status(410).json({ status: 'expired' });
     if (link.status === 'pending') return res.json({ status: 'pending' });
@@ -259,7 +265,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
   });
 
   // ----- Helper ↔ server -----
-  router.post('/agent/hello', agentAuth, async (req, res) => {
+  router.post('/agent/hello', agentAuth, limit('agentHelper'), async (req, res) => {
     const askedId = typeof req.body?.agentId === 'string' && /^agt_[A-Za-z0-9_-]{6,40}$/.test(req.body.agentId) ? req.body.agentId : null;
     const known = askedId ? agents.get(askedId) : null;
     const knownIsMine = Boolean(known) && String(known.userId) === String(req.agentUserId);
@@ -313,14 +319,14 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
     res.json({ agentId, mcpUrl: mcpUrl.href, appUrl: appUrl(), ownerName: agent.ownerName });
   });
 
-  router.post('/agent/status', agentAuth, (req, res) => {
+  router.post('/agent/status', agentAuth, limit('agentHelper'), (req, res) => {
     const agent = ownAgent(req, res);
     if (!agent) return;
     agent.tools = sanitizeTools(req.body?.tools);
     res.json({ ok: true });
   });
 
-  router.get('/agent/next', agentAuth, (req, res) => {
+  router.get('/agent/next', agentAuth, limit('agentHelper'), (req, res) => {
     const agent = ownAgent(req, res);
     if (!agent) return;
     const immediate = nextCommand(agent);
@@ -359,7 +365,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
     if (agent) wake(agent);
   };
 
-  router.post('/agent/tasks/:taskId/events', agentAuth, async (req, res) => {
+  router.post('/agent/tasks/:taskId/events', agentAuth, limit('agentHelper'), async (req, res) => {
     const task = await getTask(req.params.taskId);
     if (!task || String(task.agentUserId) !== String(req.agentUserId)) return res.status(404).json({ message: 'Unknown task', unknownTask: true });
     const agent = agents.get(task.agentId);
@@ -483,7 +489,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
     });
   });
 
-  router.post('/rooms/:roomId/tasks', protect, async (req, res) => {
+  router.post('/rooms/:roomId/tasks', protect, limit('agentTasks'), async (req, res) => {
     const room = await loadRoom(req, res);
     if (!room) return;
     const prompt = clip(req.body?.prompt, 8000).trim();
@@ -526,7 +532,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
     return res.status(201).json({ task: publicTask(task) });
   });
 
-  router.post('/rooms/:roomId/tasks/:taskId/cancel', protect, async (req, res) => {
+  router.post('/rooms/:roomId/tasks/:taskId/cancel', protect, limit('agentTasks'), async (req, res) => {
     const room = await loadRoom(req, res);
     if (!room) return;
     const task = await getTask(req.params.taskId);

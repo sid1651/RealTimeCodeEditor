@@ -11,8 +11,6 @@ const {
   searchCode,
 } = require('../utils/codeContext');
 
-const AI_RATE_WINDOW_MS = 60 * 1000;
-const AI_REQUESTS_PER_WINDOW = Number(process.env.AI_REQUESTS_PER_MINUTE || 12);
 const MAX_MESSAGES = 16;
 const MAX_PROMPT_LENGTH = 6000;
 const MAX_CONTEXT_CHARACTERS = 4500;
@@ -20,7 +18,6 @@ const AI_MAX_OUTPUT_TOKENS = Math.min(
   2000,
   Math.max(512, Number(process.env.AI_MAX_OUTPUT_TOKENS || 1400))
 );
-const requestWindows = new Map();
 
 const EDITOR_KEYS = new Set([
   'javascript',
@@ -37,23 +34,6 @@ const EDITOR_KEYS = new Set([
 ]);
 
 const getUserId = (user) => user?._id?.toString?.() || user?.id?.toString?.() || '';
-
-const consumeRateLimit = (userId) => {
-  const now = Date.now();
-  const current = requestWindows.get(userId);
-
-  if (!current || current.resetAt <= now) {
-    requestWindows.set(userId, { count: 1, resetAt: now + AI_RATE_WINDOW_MS });
-    return { allowed: true, remaining: AI_REQUESTS_PER_WINDOW - 1, resetAt: now + AI_RATE_WINDOW_MS };
-  }
-
-  if (current.count >= AI_REQUESTS_PER_WINDOW) {
-    return { allowed: false, remaining: 0, resetAt: current.resetAt };
-  }
-
-  current.count += 1;
-  return { allowed: true, remaining: AI_REQUESTS_PER_WINDOW - current.count, resetAt: current.resetAt };
-};
 
 const normalizeContext = (context = {}) => {
   let remainingCharacters = MAX_CONTEXT_CHARACTERS;
@@ -169,15 +149,8 @@ const streamRoomAIChat = async (req, res) => {
     return res.status(400).json({ message: 'The AI conversation is empty or exceeds the allowed size.' });
   }
 
-  const rateLimit = consumeRateLimit(userId);
-  res.setHeader('X-RateLimit-Limit', String(AI_REQUESTS_PER_WINDOW));
-  res.setHeader('X-RateLimit-Remaining', String(rateLimit.remaining));
-  res.setHeader('X-RateLimit-Reset', String(Math.ceil(rateLimit.resetAt / 1000)));
-
-  if (!rateLimit.allowed) {
-    res.setHeader('Retry-After', String(Math.max(1, Math.ceil((rateLimit.resetAt - Date.now()) / 1000))));
-    return res.status(429).json({ message: 'Too many AI requests. Please wait a moment and try again.' });
-  }
+  // Requests per user are limited in routes/aiRoutes.js (the shared `ai`
+  // limiter in utils/rateLimit.js, AI_REQUESTS_PER_MINUTE).
 
   const room = await Room.findOne({ roomId }).select('owner collaborators language code aiSession');
   if (!room) return res.status(404).json({ message: 'Room not found.' });
