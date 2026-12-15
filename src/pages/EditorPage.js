@@ -11,6 +11,7 @@ import RoomCodeLoader from '../components/RoomCodeLoader';
 import RoomWaitingScreen from '../components/RoomWaitingScreen';
 import PreviewPanelHeader from '../components/PreviewPanelHeader';
 import { listenForAgentActivity } from '../utils/agentActivity';
+import { watchRoomConnection } from '../utils/roomConnection';
 import { initSocketJS, initSocketHTML, initSocketCSS } from '../socket';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
@@ -315,8 +316,9 @@ const EditorPage = () => {
         navigate('/');
       };
 
-      socketHTMLRef.current.on('connect_error', handleErrors);
-      socketCSSRef.current.on('connect_error', handleErrors);
+      const secondaryJoinPayload = () => ({ roomId, username, role: userRoleRef.current, participantId: participantIdRef.current, userId: user?.id || null });
+      watchRoomConnection(socketHTMLRef.current, { getJoinPayload: secondaryJoinPayload, onFirstConnectFailed: handleErrors });
+      watchRoomConnection(socketCSSRef.current, { getJoinPayload: secondaryJoinPayload, onFirstConnectFailed: handleErrors });
 
       // --- SYNC CODE FROM SERVER (HTML/CSS) ---
       socketHTMLRef.current.on(ACTIONS.SYNC_CODE, payload => {
@@ -356,7 +358,11 @@ const EditorPage = () => {
           navigate('/');
         };
 
-        socketJSRef.current.on('connect_error', handleErrors);
+        watchRoomConnection(socketJSRef.current, {
+          notify: true,
+          getJoinPayload: () => ({ roomId, username, role: userRoleRef.current, participantId: participantIdRef.current, userId: user?.id || null }),
+          onFirstConnectFailed: handleErrors,
+        });
         socketJSRef.current.on(ACTIONS.JOIN_ERROR, ({ message }) => {
           toast.error(message || 'Unable to join this room.');
           navigate('/home');
@@ -389,11 +395,25 @@ const EditorPage = () => {
             await initSecondarySockets();
           }
 
-          // Sync existing code
-          socketJSRef.current.emit(ACTIONS.SYNC_CODE, { code: codeRef.current.javascript, socketId, participantId, editorType: 'js' });
-          if (socketHTMLRef.current && socketCSSRef.current) {
-            socketHTMLRef.current.emit(ACTIONS.SYNC_CODE, { code: codeRef.current.htmlmixed, socketId, participantId, editorType: 'html' });
-            socketCSSRef.current.emit(ACTIONS.SYNC_CODE, { code: codeRef.current.css, socketId, participantId, editorType: 'css' });
+          // Hand a newcomer (or someone rejoining) the current code. All three
+          // go over the JS connection: socketId is that connection's id, and
+          // ids differ between the /html and /css connections.
+          if (socketId && socketId !== socketJSRef.current?.id) {
+            socketJSRef.current.emit(ACTIONS.SYNC_CODE, { code: codeRef.current.javascript, socketId, participantId, editorType: 'js' });
+            socketJSRef.current.emit(ACTIONS.SYNC_CODE, { code: codeRef.current.htmlmixed, socketId, participantId, editorType: 'html' });
+            socketJSRef.current.emit(ACTIONS.SYNC_CODE, { code: codeRef.current.css, socketId, participantId, editorType: 'css' });
+          }
+        });
+
+        // HTML and CSS handed over on the JS connection (see the sync above).
+        socketJSRef.current.on(ACTIONS.CODE_CHANGE, (payload) => {
+          if (typeof payload?.code !== 'string') return;
+          if (payload.editorType === 'html') {
+            codeRef.current.htmlmixed = payload.code;
+            setHtmlCode(payload.code);
+          } else if (payload.editorType === 'css') {
+            codeRef.current.css = payload.code;
+            setCssCode(payload.code);
           }
         });
 

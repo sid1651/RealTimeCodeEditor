@@ -45,15 +45,32 @@ export const getBackendCandidates = () => {
   return [...new Set(candidates.map((candidate) => candidate.replace(/\/+$/, "")))];
 };
 
+// WebSocket first (faster, one long-lived connection); if a network blocks
+// it, fall back to HTTP long-polling. Reconnects keep trying with a growing
+// delay, so a weak connection is not hammered.
 const baseOptions = {
-  transports: ["polling"],
+  transports: ["websocket", "polling"],
+  tryAllTransports: true,
   forceNew: true,
   reconnectionAttempts: Infinity,
+  reconnectionDelay: 1000,
+  reconnectionDelayMax: 8000,
+  randomizationFactor: 0.5,
   timeout: 10000,
 };
 
 export const backend = resolveBackendUrl();
 
-export const initSocketJS = async () => io(`${backend}/js`, baseOptions);
-export const initSocketHTML = async () => io(`${backend}/html`, baseOptions);
-export const initSocketCSS = async () => io(`${backend}/css`, baseOptions);
+// In development, window.__kodikosSockets lists the open sockets so a
+// dropped connection can be simulated from the browser console.
+const track = (socket) => {
+  if (process.env.NODE_ENV === 'development' && typeof window !== 'undefined') {
+    window.__kodikosSockets = (window.__kodikosSockets || []).filter((s) => s.active);
+    window.__kodikosSockets.push(socket);
+  }
+  return socket;
+};
+
+export const initSocketJS = async () => track(io(`${backend}/js`, baseOptions));
+export const initSocketHTML = async () => track(io(`${backend}/html`, baseOptions));
+export const initSocketCSS = async () => track(io(`${backend}/css`, baseOptions));

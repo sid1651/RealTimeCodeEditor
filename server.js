@@ -29,8 +29,20 @@ const allowedOrigins = [
   'http://127.0.0.1:5001',
 ].filter(Boolean);
 
+// Recovery: when a connection drops for up to two minutes, Socket.IO keeps
+// the events the user missed and replays them on reconnect, with the same
+// socket id and rooms. Longer gaps fall back to a fresh join (see the
+// client's src/utils/roomConnection.js).
+const RECOVERY_WINDOW_MS = Number(process.env.SOCKET_RECOVERY_MS) || 2 * 60 * 1000;
+
 const io = new Server(server, {
   maxHttpBufferSize: 8e6,
+  connectionStateRecovery: {
+    maxDisconnectionDuration: RECOVERY_WINDOW_MS,
+    skipMiddlewares: true,
+  },
+  // Compress large messages (whole files) on WebSocket connections.
+  perMessageDeflate: { threshold: 1024 },
   cors: {
     origin: allowedOrigins.length ? allowedOrigins : '*',
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -85,6 +97,69 @@ app.use('/api', (req, res) => {
 
 const userSocketMap = {};
 const roomStateMap = {};
+// Who a socket was, kept for a while after it drops so a recovered
+// connection can be restored without asking the leader again.
+const droppedSocketInfo = new Map();
+// Participants the leader has let into a room. They can rejoin after a
+// dropped connection without waiting to be admitted again.
+const ADMITTED_TTL_MS = 6 * 60 * 60 * 1000;
+const admittedParticipants = new Map();
+
+const ADMITTED_KEEP_PER_ROOM = 100;
+
+function rememberAdmitted(roomId, participantId) {
+  if (!roomId || typeof participantId !== 'string' || !participantId) return;
+  const people = admittedParticipants.get(roomId) || new Map();
+  const alreadyKnown = people.has(participantId);
+  people.set(participantId, Date.now());
+  admittedParticipants.set(roomId, people);
+  if (alreadyKnown) return;
+  // Also saved with the room, so it survives a server restart (deploys,
+  // Render waking up). Duplicates are harmless; the list is capped.
+  Room.updateOne(
+    { roomId },
+    { $push: { admittedParticipants: { $each: [{ participantId, at: new Date() }], $slice: -ADMITTED_KEEP_PER_ROOM } } },
+  ).catch((error) => console.error(`Failed to save admitted participant for ${roomId}:`, error.message));
+}
+
+async function wasAdmittedBefore(roomId, participantId) {
+  if (wasAdmitted(roomId, participantId)) return true;
+  if (typeof participantId !== 'string' || !participantId) return false;
+  try {
+    const room = await Room.findOne({ roomId, 'admittedParticipants.participantId': participantId }).select('_id').lean();
+    if (!room) return false;
+    const people = admittedParticipants.get(roomId) || new Map();
+    people.set(participantId, Date.now());
+    admittedParticipants.set(roomId, people);
+    return true;
+  } catch (error) {
+    console.error(`Failed to check admitted participant for ${roomId}:`, error.message);
+    return false;
+  }
+}
+
+function wasAdmitted(roomId, participantId) {
+  const seenAt = admittedParticipants.get(roomId)?.get(participantId);
+  if (!seenAt) return false;
+  if (Date.now() - seenAt > ADMITTED_TTL_MS) {
+    admittedParticipants.get(roomId).delete(participantId);
+    return false;
+  }
+  return true;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  droppedSocketInfo.forEach((entry, socketId) => {
+    if (now - entry.at > RECOVERY_WINDOW_MS) droppedSocketInfo.delete(socketId);
+  });
+  admittedParticipants.forEach((people, roomId) => {
+    people.forEach((seenAt, participantId) => {
+      if (now - seenAt > ADMITTED_TTL_MS) people.delete(participantId);
+    });
+    if (people.size === 0) admittedParticipants.delete(roomId);
+  });
+}, 60 * 1000).unref();
 
 function getNamespaceAdapterRoom(namespace, roomId) {
   return io.of(namespace).adapter.rooms.get(roomId);
@@ -227,14 +302,47 @@ async function syncRoomActivity(roomId, activeUsers) {
 
 function setupNamespace(namespace) {
   io.of(namespace).on('connection', (socket) => {
-    socket.on(ACTIONS.JOIN, ({ roomId, username, role, participantId, userId }) => {
+    // A recovered connection keeps its id and rooms, and the missed events
+    // are replayed by Socket.IO. Put back who it was and tell the room.
+    if (socket.recovered) {
+      const dropped = droppedSocketInfo.get(socket.id);
+      droppedSocketInfo.delete(socket.id);
+      if (dropped) {
+        userSocketMap[socket.id] = dropped.info;
+        [...socket.rooms].filter((roomId) => roomId !== socket.id).forEach((roomId) => {
+          if (namespace !== '/js') return;
+          const roomState = getRoomState(roomId);
+          if (!roomState.leaderParticipantId) {
+            roomState.leaderParticipantId = dropped.info.participantId;
+          }
+          if (roomState.leaderParticipantId === dropped.info.participantId) {
+            cancelLeaderPromotion(roomState);
+          }
+          dropped.info.isLeader = roomState.leaderParticipantId === dropped.info.participantId;
+          const clients = getAllConnectedClients(roomId, namespace);
+          syncRoomActivity(roomId, clients.length);
+          broadcastRoomSnapshot(roomId, { reconnected: true, username: dropped.info.username });
+          emitJoinRequest(roomId);
+        });
+      }
+    }
+
+    socket.on(ACTIONS.JOIN, async ({ roomId, username, role, participantId, userId }) => {
       if (namespace === '/js') {
         const roomState = getRoomState(roomId);
-        const clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
-        const isFirst = !clientsInRoom || clientsInRoom.size === 0;
+        let clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
         const isReturningLeader = roomState.leaderParticipantId === participantId;
+        const isReturningParticipant = clientsInRoom && clientsInRoom.size > 0 && !isReturningLeader
+          ? await wasAdmittedBefore(roomId, participantId)
+          : false;
+        if (!socket.connected) {
+          return;
+        }
+        // Look again: someone may have joined while the database answered.
+        clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
+        const isFirst = !clientsInRoom || clientsInRoom.size === 0;
 
-        if (!isFirst && !isReturningLeader) {
+        if (!isFirst && !isReturningLeader && !isReturningParticipant) {
           const alreadyPending = roomState.pendingClients.some((client) => client.participantId === participantId);
           if (!alreadyPending) {
             roomState.pendingClients.push({
@@ -266,6 +374,11 @@ function setupNamespace(namespace) {
 
       userSocketMap[socket.id] = { username, role, participantId, isLeader, userId: userId || null };
       socket.join(roomId);
+      if (namespace === '/js') {
+        rememberAdmitted(roomId, participantId);
+        // A rejoin replaces any older socket of the same person still waiting.
+        roomState.pendingClients = roomState.pendingClients.filter((client) => client.participantId !== participantId);
+      }
 
       const clients = getAllConnectedClients(roomId, namespace);
       if (namespace === '/js') {
@@ -292,7 +405,7 @@ function setupNamespace(namespace) {
     });
 
     socket.on('cursor-change', ({ roomId, username, color, cursor, editorType }) => {
-      socket.in(roomId).emit('cursor-change', {
+      socket.volatile.in(roomId).emit('cursor-change', {
         socketId: socket.id,
         username,
         color,
@@ -302,7 +415,7 @@ function setupNamespace(namespace) {
     });
 
     socket.on('pointer-move', ({ roomId, username, x, y }) => {
-      socket.in(roomId).emit('pointer-move', {
+      socket.volatile.in(roomId).emit('pointer-move', {
         socketId: socket.id,
         username,
         x,
@@ -390,6 +503,7 @@ function setupNamespace(namespace) {
       }
 
       pendingSocket.join(roomId);
+      rememberAdmitted(roomId, pendingClient.participantId);
       io.of('/js').to(pendingClient.socketId).emit(ACTIONS.JOIN_APPROVED, {
         roomId,
       });
@@ -457,9 +571,14 @@ function setupNamespace(namespace) {
       socket.in(roomId).emit('code-output', payload);
     });
 
-    socket.on('disconnecting', () => {
+    socket.on('disconnecting', (reason) => {
       const rooms = [...socket.rooms];
       const info = userSocketMap[socket.id] || {};
+      // Keep who this was, in case the connection is recovered. A page that
+      // closed on purpose ("client namespace disconnect") will not come back.
+      if (userSocketMap[socket.id] && reason !== 'client namespace disconnect') {
+        droppedSocketInfo.set(socket.id, { info: { ...userSocketMap[socket.id] }, at: Date.now() });
+      }
 
       Object.entries(roomStateMap).forEach(([roomId, roomState]) => {
         const pendingIndex = roomState.pendingClients.findIndex((client) => client.socketId === socket.id);

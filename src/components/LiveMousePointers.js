@@ -25,7 +25,7 @@ const LiveMousePointers = ({ socketRef, socketRefs, roomId, username, children }
       // One socket is enough to reach the room; extras would duplicate events.
       const socket = sockets[0];
       if (!socket) return;
-      socket.emit('pointer-move', { roomId, username, x, y });
+      socket.volatile.emit('pointer-move', { roomId, username, x, y });
     };
 
     const handleMove = (event) => {

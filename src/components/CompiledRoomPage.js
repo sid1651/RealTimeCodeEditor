@@ -21,6 +21,7 @@ import LiveMousePointers from './LiveMousePointers';
 import RoomCodeLoader from './RoomCodeLoader';
 import RoomWaitingScreen from './RoomWaitingScreen';
 import { listenForAgentActivity } from '../utils/agentActivity';
+import { watchRoomConnection } from '../utils/roomConnection';
 import { useAuth } from '../context/AuthContext';
 import { initSocketJS } from '../socket';
 import { executeCode } from '../utils/executeApi';
@@ -379,7 +380,11 @@ const CompiledRoomPage = ({ language }) => {
           navigate('/');
         };
 
-        socketRef.current.on('connect_error', handleErrors);
+        watchRoomConnection(socketRef.current, {
+          notify: true,
+          getJoinPayload: () => ({ roomId, username, role: userRoleRef.current, participantId: participantIdRef.current, userId: user?.id || null }),
+          onFirstConnectFailed: handleErrors,
+        });
         socketRef.current.on(ACTIONS.JOIN_ERROR, ({ message }) => {
           toast.error(message || 'Unable to join this room.');
           navigate('/home');
@@ -418,6 +423,9 @@ const CompiledRoomPage = ({ language }) => {
             setSocketsReady(true);
           }
 
+          if (!socketId || socketId === socketRef.current?.id) {
+            return;
+          }
           socketRef.current.emit(ACTIONS.SYNC_CODE, {
             code: codeRef.current[config.codeKey],
             socketId,

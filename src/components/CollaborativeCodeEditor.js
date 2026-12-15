@@ -163,7 +163,7 @@ const CollaborativeCodeEditor = ({
     const socket = socketRef.current;
     if (!socket) return;
 
-    socket.emit('cursor-change', {
+    socket.volatile.emit('cursor-change', {
       roomId,
       username,
       color: getUserColor(username).color,

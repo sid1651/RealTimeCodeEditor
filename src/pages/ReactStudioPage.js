@@ -10,6 +10,7 @@ import RoomWaitingScreen from '../components/RoomWaitingScreen';
 import PreviewPanelHeader from '../components/PreviewPanelHeader';
 import { listenForAgentActivity } from '../utils/agentActivity';
 import { emitPeerActivity, listenForPeerActivity } from '../utils/peerActivity';
+import { watchRoomConnection } from '../utils/roomConnection';
 import { initSocketJS, initSocketCSS } from '../socket';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
@@ -734,10 +735,12 @@ const ReactStudioPage = () => {
         navigate('/');
       };
 
-      socketCssRef.current.on('connect_error', handleErrors);
-
-      const joinPayload = { roomId, username, role: userRoleRef.current, participantId: participantIdRef.current, userId: user?.id || null };
-      socketCssRef.current.emit(ACTIONS.JOIN, joinPayload);
+      const presenceJoinPayload = () => ({ roomId, username, role: userRoleRef.current, participantId: participantIdRef.current, userId: user?.id || null });
+      watchRoomConnection(socketCssRef.current, {
+        getJoinPayload: presenceJoinPayload,
+        onFirstConnectFailed: handleErrors,
+      });
+      socketCssRef.current.emit(ACTIONS.JOIN, presenceJoinPayload());
       setSocketsReady(true);
     };
 
@@ -774,7 +777,11 @@ const ReactStudioPage = () => {
           navigate('/');
         };
 
-        socketReactRef.current.on('connect_error', handleErrors);
+        watchRoomConnection(socketReactRef.current, {
+          notify: true,
+          getJoinPayload: () => ({ roomId, username, role: userRoleRef.current, participantId: participantIdRef.current, userId: user?.id || null }),
+          onFirstConnectFailed: handleErrors,
+        });
         socketReactRef.current.on(ACTIONS.JOIN_ERROR, ({ message }) => {
           toast.error(message || 'Unable to join this room.');
           navigate('/home');
