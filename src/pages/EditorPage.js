@@ -604,7 +604,7 @@ const EditorPage = () => {
       });
       
       const finalOutput =
-        res.data?.output ||
+        [res.data?.output, res.data?.error].filter(Boolean).join('\n').trim() ||
         res.data?.message ||
         'Execution finished with no output.';
       setOutput(finalOutput);
