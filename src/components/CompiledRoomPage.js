@@ -16,6 +16,7 @@ import Chat from './Chat';
 import CollaborativeCodeEditor from './CollaborativeCodeEditor';
 import EditorSidebar from './EditorSidebar';
 import EditorTopbar from './EditorTopbar';
+import RoomAgentPanel from './RoomAgentPanel';
 import LiveMousePointers from './LiveMousePointers';
 import RoomCodeLoader from './RoomCodeLoader';
 import RoomWaitingScreen from './RoomWaitingScreen';
@@ -810,6 +811,7 @@ const CompiledRoomPage = ({ language }) => {
           clients={clients}
           socketRef={socketRef}
           selfUsername={username}
+          extraActions={<RoomAgentPanel roomId={roomId} socketRef={socketRef} username={username} />}
         />
 
         <LiveMousePointers socketRef={socketRef} roomId={roomId} username={username}>

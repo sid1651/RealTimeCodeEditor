@@ -9,6 +9,8 @@
 // defaults to http://localhost:<port>, which works for Claude Code and Codex
 // on the same machine.
 
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
@@ -26,6 +28,7 @@ const {
 } = require('./oauthProvider');
 const { createRoomService } = require('./roomService');
 const { createMcpServer } = require('./server');
+const { createAgentHub, AGENT_CLIENT_ID } = require('./agents');
 
 const trimSlash = (value) => value.replace(/\/+$/, '');
 
@@ -58,6 +61,13 @@ const mountMcp = ({ app, io, port, getTemplateCode }) => {
     methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Mcp-Session-Id', 'Mcp-Protocol-Version', 'Last-Event-ID'],
     exposedHeaders: ['Mcp-Session-Id', 'WWW-Authenticate'],
+  });
+
+  // The agent helper, with this server's address filled in:
+  //   curl -fsSL <server>/agent.mjs -o kodikos-agent.mjs && node kodikos-agent.mjs
+  app.get('/agent.mjs', (req, res) => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'agent', 'kodikos-agent.mjs'), 'utf8');
+    res.type('text/javascript').set('Cache-Control', 'no-cache').send(source.replace('__KODIKOS_SERVER__', publicUrl));
   });
 
   app.options('/mcp', mcpCors);
@@ -142,7 +152,7 @@ const mountMcp = ({ app, io, port, getTemplateCode }) => {
       }
     });
 
-    const tokens = live.filter((token) => token.kind === 'personal').map((token) => ({
+    const tokens = live.filter((token) => token.kind === 'personal' && token.clientId !== AGENT_CLIENT_ID).map((token) => ({
       id: token._id,
       name: token.name,
       createdAt: token.createdAt,
@@ -180,7 +190,10 @@ const mountMcp = ({ app, io, port, getTemplateCode }) => {
   console.log(`[mcp] connector ready at ${mcpUrl.href}`);
 
   // Mounted by server.js next to the other /api routes, behind the app's CORS.
-  return { apiRouter: api };
+  // Local Claude Code / Codex helpers (see mcp/agents.js), mounted at /api/agents.
+  const agentHub = createAgentHub({ io, provider, mcpUrl, appUrl });
+
+  return { apiRouter: api, agentsRouter: agentHub.router };
 };
 
 module.exports = { mountMcp };

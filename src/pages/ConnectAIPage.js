@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import WorkspaceLayout from '../components/WorkspaceLayout';
+import LocalAgents from '../components/LocalAgents';
 import { ArrowRight, Bot, Check, Copy, ExternalLink, Key, Plugs, ShieldCheck, Sparkles, Terminal, Trash2 } from '../icons';
 import {
   createPersonalToken,
@@ -230,10 +231,12 @@ const ConnectAIPage = () => {
     <WorkspaceLayout active="agents">
       <div className="workspaceStandalonePage connectPage">
         <div className="workspaceStandaloneShell">
+          <LocalAgents serverUrl={info?.mcpUrl ? info.mcpUrl.replace(/\/mcp$/, '') : ''} />
+
           <header className="connectHero">
             <div>
-              <p className="dashboardEyebrow">MCP connector</p>
-              <h1>Code in your rooms with Claude or Codex</h1>
+              <p className="dashboardEyebrow">Or connect directly · MCP connector</p>
+              <h1>Work from the Claude app, Claude Code or Codex</h1>
               <p>
                 Connect your own Claude or Codex to Kódikos. The agent reads your projects, edits files and creates rooms,
                 and every change shows up live in the editor for everyone in the room.

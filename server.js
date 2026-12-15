@@ -52,7 +52,7 @@ const PORT = process.env.SERVER_PORT || process.env.PORT || 5000;
 if (process.env.TRUST_PROXY || process.env.PUBLIC_SERVER_URL?.startsWith('https://')) {
   app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 }
-const { apiRouter: mcpApiRouter } = mountMcp({ app, io, port: PORT, getTemplateCode });
+const { apiRouter: mcpApiRouter, agentsRouter } = mountMcp({ app, io, port: PORT, getTemplateCode });
 
 app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
@@ -68,6 +68,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/mcp', mcpApiRouter);
+app.use('/api/agents', agentsRouter);
 
 app.post('/api/execute', async (req, res) => {
   const { status, body } = await executeCode(req.body || {});

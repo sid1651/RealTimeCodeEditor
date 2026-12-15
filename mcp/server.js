@@ -48,10 +48,16 @@ const createMcpServer = ({ rooms, getTemplateCode, appUrl }) => {
     { instructions: INSTRUCTIONS }
   );
 
-  const who = (extra) => ({
-    userId: extra.authInfo.extra.userId,
-    agent: extra.authInfo.extra.clientName,
-  });
+  // The Kódikos helper names the tool it runs (e.g. "Claude Code") in a header,
+  // so room activity reads "Claude Code edited src/App.jsx".
+  const who = (extra) => {
+    const named = extra.requestInfo?.headers?.['x-kodikos-agent'];
+    const label = typeof named === 'string' ? named.replace(/[^\w .()'’-]/g, '').trim().slice(0, 40) : '';
+    return {
+      userId: extra.authInfo.extra.userId,
+      agent: label || extra.authInfo.extra.clientName,
+    };
+  };
 
   server.registerTool(
     'list_rooms',

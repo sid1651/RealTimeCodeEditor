@@ -248,15 +248,15 @@ const describeAuthorizationRequest = async (requestId) => {
   };
 };
 
-const createPersonalToken = async ({ userId, name, days = 90 }) => {
+const createPersonalToken = async ({ userId, name, days = 90, clientId = 'personal-access-token', clientName = 'Personal access token' }) => {
   const token = newSecret('personal');
   const safeDays = Math.min(Math.max(Number(days) || 90, 1), 365);
   const record = await McpToken.create({
     kind: 'personal',
     tokenHash: hashToken(token),
     user: userId,
-    clientId: 'personal-access-token',
-    clientName: 'Personal access token',
+    clientId,
+    clientName,
     name: String(name || '').trim().slice(0, 60) || 'Personal token',
     scopes: [...SCOPES],
     grantId: crypto.randomUUID(),

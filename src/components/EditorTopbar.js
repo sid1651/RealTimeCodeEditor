@@ -12,6 +12,7 @@ const EditorTopbar = ({
   socketRef,
   socketRefs,
   selfUsername,
+  extraActions = null,
   children,
 }) => {
   return (
@@ -26,8 +27,9 @@ const EditorTopbar = ({
 
       <div className="editorTopbarActions">
         <PresenceBar clients={clients} socketRef={socketRef} socketRefs={socketRefs} selfUsername={selfUsername} />
+        {extraActions}
         <button type="button" className="btn-outline editorTopbarBtn" onClick={onOpenHistory} title="Version history">
-          <History size={15} /> History
+          <History size={15} /> <span className="editorTopbarLabel">History</span>
         </button>
         <button type="button" className="btn-primary editorTopbarBtn editorInviteTopbarBtn" onClick={onOpenInvite}>
           <Share2 size={14} /> {inviteLabel}

@@ -5,6 +5,7 @@ import EditorCSS from '../components/Editorcss';
 import Chat from '../components/Chat';
 import EditorSidebar from '../components/EditorSidebar';
 import EditorTopbar from '../components/EditorTopbar';
+import RoomAgentPanel from '../components/RoomAgentPanel';
 import LiveMousePointers from '../components/LiveMousePointers';
 import RoomCodeLoader from '../components/RoomCodeLoader';
 import RoomWaitingScreen from '../components/RoomWaitingScreen';
@@ -763,6 +764,7 @@ const EditorPage = () => {
           clients={clients}
           socketRefs={presenceSocketRefs}
           selfUsername={username}
+          extraActions={<RoomAgentPanel roomId={roomId} socketRef={socketJSRef} username={username} />}
         />
 
         <LiveMousePointers socketRefs={presenceSocketRefs} roomId={roomId} username={username}>

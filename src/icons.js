@@ -127,3 +127,5 @@ export const House = wrap(P.House);
 export const ShieldCheck = wrap(P.ShieldCheck);
 export const Plugs = wrap(P.PlugsConnected);
 export const Key = wrap(P.Key);
+export const Laptop = wrap(P.Laptop);
+export const StopCircle = wrap(P.StopCircle);
