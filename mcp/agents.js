@@ -195,11 +195,14 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl }) => {
 
   router.post('/link/poll', (req, res) => {
     const link = links.get(req.body?.deviceCode);
-    if (!link || link.expiresAt < Date.now()) return res.status(410).json({ status: 'expired' });
+    if (!link || link.expiresAt < Date.now() || link.collected) return res.status(410).json({ status: 'expired' });
     if (link.status === 'pending') return res.json({ status: 'pending' });
-    links.delete(req.body.deviceCode);
+    // Keep the used code until it times out, so reopening the link says
+    // "already connected" instead of "expired". The token is handed out once.
+    const { token } = link;
+    Object.assign(link, { collected: true, token: null });
     if (link.status === 'denied') return res.json({ status: 'denied' });
-    return res.json({ status: 'approved', token: link.token, userName: link.userName, mcpUrl: mcpUrl.href, appUrl: appUrl() });
+    return res.json({ status: 'approved', token, userName: link.userName, mcpUrl: mcpUrl.href, appUrl: appUrl() });
   });
 
   // ----- Helper ↔ server -----

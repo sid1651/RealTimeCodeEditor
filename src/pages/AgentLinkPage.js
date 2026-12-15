@@ -20,7 +20,11 @@ const AgentLinkPage = () => {
       return;
     }
     getAgentLink(code)
-      .then(setLink)
+      .then((loaded) => {
+        setLink(loaded);
+        if (loaded.status === 'approved') setState('approved');
+        if (loaded.status === 'denied') setState('denied');
+      })
       .catch((loadError) => setError(loadError.response?.data?.message || 'Unable to load this code.'));
   }, [code]);
 
