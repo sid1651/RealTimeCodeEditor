@@ -6,6 +6,8 @@ import Chat from '../components/Chat';
 import EditorSidebar from '../components/EditorSidebar';
 import EditorTopbar from '../components/EditorTopbar';
 import RoomAgentPanel from '../components/RoomAgentPanel';
+import InterviewPanel from '../components/InterviewPanel';
+import useInterview from '../hooks/useInterview';
 import LiveMousePointers from '../components/LiveMousePointers';
 import RoomCodeLoader from '../components/RoomCodeLoader';
 import RoomWaitingScreen from '../components/RoomWaitingScreen';
@@ -85,7 +87,10 @@ const EditorPage = () => {
   const participantIdRef = useRef(getRoomParticipantId(roomId, location.state?.participantId));
   const [userRole, setUserRole] = useState(initialRoleRef.current);
   const userRoleRef = useRef(initialRoleRef.current);
-  const isSpectator = userRole === 'spectator';
+  // Interview rooms: the candidate's editor is read-only outside the clock.
+  const [interviewRoom, setInterviewRoom] = useState(null);
+  const interviewMode = useInterview({ roomId, room: interviewRoom, socketRef: socketJSRef });
+  const isSpectator = userRole === 'spectator' || interviewMode.isLocked;
 
   // ROOM-SPECIFIC LOCAL STORAGE STATE
   const [jsCode, setJsCode] = useState(localStorage.getItem(`jsCode_${roomId}`) || '');
@@ -193,6 +198,7 @@ const EditorPage = () => {
           setRoomLoadError('This room could not be found. Please check the link or go back to the dashboard.');
           return;
         }
+        setInterviewRoom(room.interview?.enabled ? { interview: room.interview } : null);
 
         const nextCode = room.code || {};
         applyRoomCode(nextCode);
@@ -755,7 +761,7 @@ const EditorPage = () => {
   };
 
   return (
-    <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''}`}>
+    <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''} ${interviewMode.isInterview ? 'has-interview' : ''}`}>
       <EditorSidebar
         roomLabel="Web room"
         isCollapsed={isCollapsed}
@@ -784,7 +790,7 @@ const EditorPage = () => {
           clients={clients}
           socketRefs={presenceSocketRefs}
           selfUsername={username}
-          extraActions={<RoomAgentPanel roomId={roomId} socketRef={socketJSRef} username={username} />}
+          extraActions={interviewMode.hidesAI ? null : <RoomAgentPanel roomId={roomId} socketRef={socketJSRef} username={username} />}
         />
 
         <LiveMousePointers socketRefs={presenceSocketRefs} roomId={roomId} username={username}>
@@ -900,6 +906,10 @@ const EditorPage = () => {
         </div>
         </LiveMousePointers>
       </div>
+
+      {interviewMode.isInterview ? (
+        <InterviewPanel roomId={roomId} interview={interviewMode} language="vanilla" />
+      ) : null}
 
       {isInviteModalOpen && <div className="dashboardModalBackdrop" onClick={() => setIsInviteModalOpen(false)} />}
       {isInviteModalOpen && (

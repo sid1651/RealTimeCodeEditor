@@ -32,10 +32,14 @@ const LANGUAGE_LABEL = { python: 'Python', c: 'C', cpp: 'C++' };
 
 class ToolError extends Error {}
 
+// Interview rooms are open to agents and AI clients of the interviewer only,
+// so a candidate cannot bring an assistant into the interview.
 const canAccessRoom = (room, userId) => (
   room.owner.toString() === userId
-  || room.privacy === 'shared'
-  || room.collaborators.some((collaborator) => collaborator.user?.toString() === userId)
+  || (!room.interview?.enabled && (
+    room.privacy === 'shared'
+    || room.collaborators.some((collaborator) => collaborator.user?.toString() === userId)
+  ))
 );
 
 const ROOM_ROUTES = { react: 'react-studio', python: 'python-room', c: 'c-room', cpp: 'cpp-room', vanilla: 'editor' };

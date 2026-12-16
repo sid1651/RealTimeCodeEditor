@@ -229,6 +229,72 @@ const communityCommentSchema = new mongoose.Schema(
   }
 );
 
+// Interview mode. `interview` is what everyone in the room may see (the
+// problem and the clock); `interviewPrivate` holds what only the interviewer
+// (the room owner) sees, and is not loaded unless asked for.
+const interviewSchema = new mongoose.Schema(
+  {
+    enabled: { type: Boolean, default: false },
+    problemTitle: { type: String, trim: true, default: '', maxlength: 160 },
+    problemStatement: { type: String, default: '', maxlength: 20000 },
+    durationMinutes: { type: Number, default: 45, min: 1, max: 600 },
+    startedAt: { type: Date, default: null },
+    endsAt: { type: Date, default: null },
+    endedAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
+const interviewTestSchema = new mongoose.Schema(
+  {
+    testId: { type: String, required: true },
+    name: { type: String, trim: true, default: '', maxlength: 80 },
+    input: { type: String, default: '', maxlength: 20000 },
+    expectedOutput: { type: String, default: '', maxlength: 20000 },
+  },
+  { _id: false }
+);
+
+const interviewPrivateSchema = new mongoose.Schema(
+  {
+    notes: { type: String, default: '', maxlength: 20000 },
+    tests: { type: [interviewTestSchema], default: [] },
+    lastRun: {
+      type: {
+        at: Date,
+        results: [{
+          _id: false,
+          testId: String,
+          name: String,
+          passed: Boolean,
+          status: String,
+          output: String,
+          expectedOutput: String,
+          error: String,
+          time: String,
+        }],
+      },
+      default: null,
+    },
+    // How the code changed: one frame per save while the interview is live,
+    // holding only the code fields that changed since the last frame.
+    timeline: {
+      type: [{ _id: false, at: Date, by: String, code: mongoose.Schema.Types.Mixed }],
+      default: [],
+    },
+    scorecard: {
+      type: {
+        ratings: [{ _id: false, area: String, score: Number }],
+        notes: String,
+        recommendation: String,
+        savedAt: Date,
+      },
+      default: null,
+    },
+  },
+  { _id: false }
+);
+
 const roomSchema = new mongoose.Schema(
   {
     roomId: {
@@ -355,6 +421,15 @@ const roomSchema = new mongoose.Schema(
     communityComments: {
       type: [communityCommentSchema],
       default: [],
+    },
+    interview: {
+      type: interviewSchema,
+      default: undefined,
+    },
+    interviewPrivate: {
+      type: interviewPrivateSchema,
+      default: undefined,
+      select: false,
     },
   },
   {

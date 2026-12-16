@@ -15,6 +15,8 @@ const connectDB = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const roomRoutes = require('./routes/roomRoutes');
+const interviewRoutes = require('./routes/interviewRoutes');
+const interviewLive = require('./utils/interviewLive');
 const Room = require('./models/Room');
 const { createNotification } = require('./utils/notificationService');
 const ACTIONS = require('./src/Actions');
@@ -85,6 +87,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/rooms', roomRoutes);
+app.use('/api/interviews', interviewRoutes);
 app.use('/api/mcp', mcpApiRouter);
 app.use('/api/agents', agentsRouter);
 
@@ -100,6 +103,8 @@ app.use('/api', (req, res) => {
     path: req.originalUrl,
   });
 });
+
+interviewLive.init(io);
 
 const userSocketMap = {};
 const roomStateMap = {};
@@ -334,6 +339,7 @@ function setupNamespace(namespace) {
     }
 
     socket.on(ACTIONS.JOIN, async ({ roomId, username, role, participantId, userId }) => {
+      interviewLive.load(Room, roomId);
       if (namespace === '/js') {
         const roomState = getRoomState(roomId);
         let clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
@@ -403,6 +409,8 @@ function setupNamespace(namespace) {
     });
 
     socket.on(ACTIONS.CODE_CHANGE, ({ roomId, code, editorType }) => {
+      // Interview rooms: the candidate's edits stop when the clock does.
+      if (interviewLive.blocksEdit(roomId, userSocketMap[socket.id]?.userId)) return;
       socket.in(roomId).emit(ACTIONS.CODE_CHANGE, { code, editorType });
     });
 

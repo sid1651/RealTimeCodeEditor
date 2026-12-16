@@ -4,6 +4,8 @@ import Chat from '../components/Chat';
 import EditorSidebar from '../components/EditorSidebar';
 import EditorTopbar from '../components/EditorTopbar';
 import RoomAgentPanel from '../components/RoomAgentPanel';
+import InterviewPanel from '../components/InterviewPanel';
+import useInterview from '../hooks/useInterview';
 import LiveMousePointers from '../components/LiveMousePointers';
 import RoomCodeLoader from '../components/RoomCodeLoader';
 import RoomWaitingScreen from '../components/RoomWaitingScreen';
@@ -497,7 +499,10 @@ const ReactStudioPage = () => {
   const participantIdRef = useRef(getRoomParticipantId(roomId, location.state?.participantId));
   const [userRole, setUserRole] = useState(initialRoleRef.current);
   const userRoleRef = useRef(initialRoleRef.current);
-  const isSpectator = userRole === 'spectator';
+  // Interview rooms: the candidate's editor is read-only outside the clock.
+  const [interviewRoom, setInterviewRoom] = useState(null);
+  const interviewMode = useInterview({ roomId, room: interviewRoom, socketRef: socketReactRef });
+  const isSpectator = userRole === 'spectator' || interviewMode.isLocked;
 
   const [files, setFiles] = useState(() => readCachedProject(roomId));
   const filesRef = useRef(files);
@@ -622,6 +627,7 @@ const ReactStudioPage = () => {
           setRoomLoadError('This room could not be found. Please check the link or go back to the dashboard.');
           return;
         }
+        setInterviewRoom(room.interview?.enabled ? { interview: room.interview } : null);
 
         const nextCode = room.code || {};
         const { files: nextFiles, converted } = projectFromRoomCode(nextCode);
@@ -1259,7 +1265,7 @@ const ReactStudioPage = () => {
   };
 
   return (
-    <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''}`}>
+    <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''} ${interviewMode.isInterview ? 'has-interview' : ''}`}>
       <EditorSidebar
         roomLabel="React Studio"
         filesPanel={(
@@ -1302,7 +1308,7 @@ const ReactStudioPage = () => {
           clients={clients}
           socketRefs={presenceSocketRefs}
           selfUsername={username}
-          extraActions={<RoomAgentPanel roomId={roomId} socketRef={socketReactRef} username={username} />}
+          extraActions={interviewMode.hidesAI ? null : <RoomAgentPanel roomId={roomId} socketRef={socketReactRef} username={username} />}
         />
 
         <LiveMousePointers socketRefs={presenceSocketRefs} roomId={roomId} username={username}>
@@ -1367,6 +1373,10 @@ const ReactStudioPage = () => {
         </div>
         </LiveMousePointers>
       </div>
+
+      {interviewMode.isInterview ? (
+        <InterviewPanel roomId={roomId} interview={interviewMode} language="react" />
+      ) : null}
 
       {socketsReady && (
         <Chat

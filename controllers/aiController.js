@@ -110,7 +110,8 @@ const findRoomAccess = (room, userId) => {
   const isOwner = room.owner?.toString() === userId;
   const collaborator = room.collaborators?.find((item) => item.user?.toString() === userId);
   const canAccess = Boolean(isOwner || collaborator);
-  const canAskAI = Boolean(isOwner || collaborator?.aiPermissions?.canAskAI);
+  // In an interview room only the interviewer (the owner) may use the AI.
+  const canAskAI = Boolean(isOwner || (!room.interview?.enabled && collaborator?.aiPermissions?.canAskAI));
 
   return { canAccess, canAskAI, isOwner };
 };
@@ -179,7 +180,7 @@ const streamRoomAIChat = async (req, res) => {
     return res.status(429).json({ message: 'Too many AI requests. Please wait a moment and try again.' });
   }
 
-  const room = await Room.findOne({ roomId }).select('owner collaborators language code aiSession');
+  const room = await Room.findOne({ roomId }).select('owner collaborators language code aiSession interview');
   if (!room) return res.status(404).json({ message: 'Room not found.' });
 
   const access = findRoomAccess(room, userId);
