@@ -3,7 +3,8 @@ import { LayoutTemplate, TerminalSquare } from '../icons';
 
 // Segmented Preview / Console switch with an optional action on the right
 // (e.g. a Run button), used by the web and React rooms.
-const PreviewPanelHeader = ({ activeTab, onTabChange, consoleLabel = 'Console', children }) => (
+// extraTabs: [{ id, label, icon, badge, badgeTone }] after Preview / Console.
+const PreviewPanelHeader = ({ activeTab, onTabChange, consoleLabel = 'Console', extraTabs = [], children }) => (
   <div className="previewPanelHeader">
     <div className="segmented" role="tablist" aria-label="Preview panel">
       <button
@@ -24,6 +25,19 @@ const PreviewPanelHeader = ({ activeTab, onTabChange, consoleLabel = 'Console', 
       >
         <TerminalSquare size={14} /> {consoleLabel}
       </button>
+      {extraTabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === tab.id}
+          className={activeTab === tab.id ? 'active' : ''}
+          onClick={() => onTabChange(tab.id)}
+        >
+          {tab.icon} {tab.label}
+          {tab.badge ? <span className={`segmentedBadge ${tab.badgeTone || ''}`}>{tab.badge}</span> : null}
+        </button>
+      ))}
     </div>
     {children ? <div className="previewPanelActions">{children}</div> : null}
   </div>

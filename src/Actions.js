@@ -11,7 +11,18 @@ const ACTIONS = {
     JOIN_PENDING: 'join-pending',
     JOIN_REQUEST: 'join-request',
     JOIN_APPROVED: 'join-approved',
-    ADMIT_PARTICIPANT: 'admit-participant'
+    ADMIT_PARTICIPANT: 'admit-participant',
+    // Room tests (utils/roomTests.js)
+    TESTS_RUN: 'tests-run',
+    TESTS_RUN_STARTED: 'tests-run-started',
+    TESTS_REPORT: 'tests-report',
+    TESTS_RESULTS: 'tests-results',
+    TESTS_STATE_REQUEST: 'tests-state-request',
+    TESTS_STATE: 'tests-state',
+    TESTS_FIX_PROPOSED: 'tests-fix-proposed',
+    TESTS_FIX_STATUS: 'tests-fix-status',
+    TESTS_PROPOSALS: 'tests-proposals',
+    TESTS_ERROR: 'tests-error'
 };
 
 module.exports = ACTIONS;

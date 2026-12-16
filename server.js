@@ -15,6 +15,7 @@ const connectDB = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const roomRoutes = require('./routes/roomRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 const Room = require('./models/Room');
 const { createNotification } = require('./utils/notificationService');
 const ACTIONS = require('./src/Actions');
@@ -22,6 +23,7 @@ const { mountMcp } = require('./mcp');
 const { executeCode } = require('./utils/executeCode');
 const previewLogs = require('./mcp/previewLogs');
 const { getTemplateCode } = require('./controllers/roomController');
+const { registerRoomTests } = require('./utils/roomTests');
 
 const app = express();
 const server = http.createServer(app);
@@ -85,6 +87,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/rooms', roomRoutes);
+app.use('/api/ai', aiRoutes);
 app.use('/api/mcp', mcpApiRouter);
 app.use('/api/agents', agentsRouter);
 
@@ -572,6 +575,18 @@ function setupNamespace(namespace) {
         kind: kind === 'folder' ? 'folder' : 'file',
       });
     });
+
+    if (namespace === '/js') {
+      registerRoomTests(socket, {
+        io,
+        namespace,
+        getInfo: (socketId) => userSocketMap[socketId],
+        isLeader: (client, roomId) => {
+          const info = userSocketMap[client.id];
+          return Boolean(info?.isLeader && roomStateMap[roomId]?.leaderParticipantId === info.participantId);
+        },
+      });
+    }
 
     socket.on('code-output', ({ roomId, ...payload }) => {
       socket.in(roomId).emit('code-output', payload);

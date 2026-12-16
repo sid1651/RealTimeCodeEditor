@@ -21,6 +21,9 @@ import RoomAgentPanel from './RoomAgentPanel';
 import LiveMousePointers from './LiveMousePointers';
 import RoomCodeLoader from './RoomCodeLoader';
 import RoomWaitingScreen from './RoomWaitingScreen';
+import TestsPanel from './TestsPanel';
+import useRoomTests from '../hooks/useRoomTests';
+import { starterTestFile } from '../utils/roomTests';
 import { listenForAgentActivity } from '../utils/agentActivity';
 import { emitPeerActivity, listenForPeerActivity } from '../utils/peerActivity';
 import {
@@ -215,6 +218,7 @@ const CompiledRoomPage = ({ language }) => {
   const [runMeta, setRunMeta] = useState(null);
   const [isRunning, setIsRunning] = useState(false);
   const [isTerminalCollapsed, setIsTerminalCollapsed] = useState(false);
+  const [terminalTab, setTerminalTab] = useState('terminal');
   const [terminalHeight, setTerminalHeight] = useState(260);
   const [snapshots, setSnapshots] = useState([]);
   const [commitMessage, setCommitMessage] = useState('');
@@ -644,6 +648,32 @@ const CompiledRoomPage = ({ language }) => {
 
   const isLeader = clients.some((client) => client.participantId === participantIdRef.current && client.isLeader);
 
+  // ---------- tests ----------
+  const getLiveFiles = useCallback(() => filesRef.current, []);
+  const getLiveEntry = useCallback(() => entryRef.current, []);
+  // The leader applying an AI fix: one file changes, sent to the room like any edit.
+  const applyTestFix = useCallback((path, content) => {
+    unsavedRef.current = true;
+    const next = { ...filesRef.current, [path]: content };
+    applyFiles(next);
+    socketRef.current?.emit(ACTIONS.CODE_CHANGE, {
+      roomId,
+      code: serializeProjectFiles(next),
+      editorType: PROJECT_EDITOR_TYPE,
+    });
+  }, [applyFiles, roomId]);
+  const roomTests = useRoomTests({
+    roomId,
+    language,
+    socketRef,
+    socketsReady,
+    participantId: participantIdRef.current,
+    getFiles: getLiveFiles,
+    getEntry: getLiveEntry,
+    legacyKey: config.codeKey,
+    applyFile: applyTestFix,
+  });
+
   const handleRoleChange = (targetParticipantId, nextRole) => {
     if (!socketRef.current || !isLeader) {
       return;
@@ -873,6 +903,19 @@ const CompiledRoomPage = ({ language }) => {
     delete next[`${getParentPath(path)}/`];
     commitProjectChange(next);
     tellPeers({ action: 'created', kind: 'folder', path });
+  };
+
+  const createStarterTest = () => {
+    const starter = starterTestFile(language, filesRef.current, entryRef.current);
+    if (pathExists(filesRef.current, starter.path)) {
+      setActivePath(starter.path);
+      return;
+    }
+    const next = { ...filesRef.current, [starter.path]: starter.content };
+    delete next[`${getParentPath(starter.path)}/`];
+    commitProjectChange(next);
+    tellPeers({ action: 'created', kind: 'file', path: starter.path });
+    setActivePath(starter.path);
   };
 
   const renamePath = (fromPath, toPath) => {
@@ -1205,11 +1248,45 @@ const CompiledRoomPage = ({ language }) => {
                 aria-label="Resize terminal"
               />
 
-              <div className="pythonTerminalTabs">
-                <button type="button" className="pythonTerminalTab active">TERMINAL</button>
-                <button type="button" className="pythonTerminalTab" tabIndex={-1}>OUTPUT</button>
-                <button type="button" className="pythonTerminalTab" tabIndex={-1}>DEBUG CONSOLE</button>
+              <div className="pythonTerminalTabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={terminalTab === 'terminal'}
+                  className={`pythonTerminalTab ${terminalTab === 'terminal' ? 'active' : ''}`}
+                  onClick={() => setTerminalTab('terminal')}
+                >
+                  TERMINAL
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={terminalTab === 'tests'}
+                  className={`pythonTerminalTab ${terminalTab === 'tests' ? 'active' : ''}`}
+                  onClick={() => { setTerminalTab('tests'); setIsTerminalCollapsed(false); }}
+                >
+                  TESTS
+                  {roomTests.last?.total ? (
+                    <span className={`pythonTerminalTabBadge ${roomTests.last.failed ? 'fail' : 'pass'}`}>
+                      {roomTests.last.failed ? roomTests.last.failed : roomTests.last.passed}
+                    </span>
+                  ) : null}
+                </button>
               </div>
+
+              {terminalTab === 'tests' ? (
+                !isTerminalCollapsed ? (
+                  <TestsPanel
+                    language={language}
+                    files={files}
+                    tests={roomTests}
+                    isSpectator={isSpectator}
+                    isLeader={isLeader}
+                    onCreateStarter={createStarterTest}
+                  />
+                ) : null
+              ) : (
+              <>
 
               <h3 className="pythonTerminalHeader">
                 <div className="pythonTerminalTitle">
@@ -1283,6 +1360,8 @@ const CompiledRoomPage = ({ language }) => {
                   </div>
                 </>
               ) : null}
+              </>
+              )}
             </div>
           </div>
         </div>
