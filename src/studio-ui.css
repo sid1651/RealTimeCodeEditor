@@ -2802,3 +2802,78 @@ select {
   .connectorsSearch { width: 100%; }
 }
 .connectorNote { font-size: var(--t-sm); color: var(--app-text-tertiary); white-space: nowrap; }
+
+/* Room panel: Connectors tab */
+.agentPanelTabs { display: flex; width: fit-content; margin-bottom: 6px; }
+.roomApps { display: flex; flex-direction: column; gap: 8px; padding-bottom: var(--s-3); border-bottom: 1px solid var(--app-divider); }
+.roomAppsHead { display: flex; align-items: center; justify-content: space-between; font-size: var(--t-sm); }
+.roomAppsHead strong { color: var(--app-text); }
+.roomAppsHead a { color: var(--app-accent-text); text-decoration: none; font-weight: 600; }
+.roomAppsStatus { display: flex; align-items: center; gap: 8px; }
+.roomAppList { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.roomAppRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-lg);
+  background: var(--app-surface);
+}
+.roomAppRow .connectorLogo { width: 30px; height: 30px; border-radius: 8px; }
+.roomAppRow > div { flex: 1; min-width: 0; }
+.roomAppRow strong { display: block; font-size: var(--t-md); color: var(--app-text); }
+.roomAppRow span { font-size: var(--t-xs); color: var(--app-text-tertiary); }
+.roomAppRow .connectorInstalled { color: var(--hue-green); }
+.roomAppMessage { display: flex; flex-direction: column; gap: 6px; font-size: var(--t-md); color: var(--app-text); }
+.roomAppMessage.user p {
+  align-self: flex-end;
+  max-width: 90%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--app-accent-soft);
+  color: var(--app-text);
+}
+.roomAppToolChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--hue-green-soft);
+  color: var(--hue-green);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+.roomAppToolChip em { font-style: normal; font-weight: 500; opacity: 0.8; text-transform: capitalize; }
+.roomAppToolChip.failed { background: var(--hue-red-soft); color: var(--hue-red); }
+.roomAppError { margin: 0; font-size: var(--t-sm); color: var(--hue-red); }
+/* Streamdown output in the Connectors tab (the project has no Tailwind). */
+.roomAppMessage .aiMessageResponse { display: flex; flex-direction: column; gap: 8px; line-height: 1.55; }
+.roomAppMessage .aiMessageResponse p { margin: 0; }
+/* Streamdown draws links as buttons (it confirms before opening them). */
+.roomAppMessage .aiMessageResponse a,
+.roomAppMessage .aiMessageResponse [data-streamdown="link"] {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--app-accent-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.roomAppMessage .aiMessageResponse a:hover,
+.roomAppMessage .aiMessageResponse [data-streamdown="link"]:hover { text-decoration: underline; }
+.roomAppMessage [data-streamdown="table-wrapper"] { overflow-x: auto; border: 1px solid var(--app-border); border-radius: var(--r-lg); }
+.roomAppMessage [data-streamdown="table-wrapper"] > div:first-child { display: none; }
+.roomAppMessage .aiMessageResponse table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
+.roomAppMessage .aiMessageResponse th,
+.roomAppMessage .aiMessageResponse td { padding: 6px 10px; border-bottom: 1px solid var(--app-divider); text-align: left; vertical-align: top; }
+.roomAppMessage .aiMessageResponse th { color: var(--app-text-secondary); font-weight: 600; background: var(--app-surface-muted); }
+.roomAppMessage .aiMessageResponse tr:last-child td { border-bottom: 0; }
+.roomAppMessage .aiMessageResponse ul,
+.roomAppMessage .aiMessageResponse ol { margin: 0; padding-left: 18px; }
+.roomAppMessage .aiMessageResponse code { font-family: var(--app-font-mono); font-size: 0.92em; }

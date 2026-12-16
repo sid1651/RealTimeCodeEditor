@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Check, Loader2, Send, Sparkles, StopCircle, Terminal, X } from '../icons';
+import { Check, Loader2, Plugs, Send, Sparkles, StopCircle, Terminal, X } from '../icons';
 import { cancelRoomTask, getRoomAgents, startRoomTask } from '../utils/agentsApi';
 import MessageResponse from './ai-elements/MessageResponse';
+import RoomConnectorsTab from './RoomConnectorsTab';
 
 const TOOL = {
   claude: { label: 'Claude Code', Icon: Sparkles, hue: 'orange' },
@@ -102,6 +103,7 @@ const TaskCard = ({ task, onStop }) => {
 // room over the /js socket ('agent-task'), and the agent's edits sync live.
 const RoomAgentPanel = ({ roomId, socketRef, username }) => {
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState('agent');
   const [agents, setAgents] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [choice, setChoice] = useState('');
@@ -209,12 +211,25 @@ const RoomAgentPanel = ({ roomId, socketRef, username }) => {
     <aside className="agentPanel" aria-label="Room agent">
       <header className="agentPanelHead">
         <div>
-          <h3><Sparkles size={16} /> Agent</h3>
-          <span className="connectMuted">Claude Code and Codex from people’s computers. Everyone here sees the work live.</span>
+          <div className="segmented agentPanelTabs" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === 'agent'} className={tab === 'agent' ? 'active' : ''} onClick={() => setTab('agent')}>
+              <Sparkles size={14} /> Agent
+            </button>
+            <button type="button" role="tab" aria-selected={tab === 'apps'} className={tab === 'apps' ? 'active' : ''} onClick={() => setTab('apps')}>
+              <Plugs size={14} /> Connectors
+            </button>
+          </div>
+          <span className="connectMuted">
+            {tab === 'agent'
+              ? 'Claude Code and Codex from people’s computers. Everyone here sees the work live.'
+              : 'Your connected apps. Ask Kódikos AI to use them for this room.'}
+          </span>
         </div>
         <button type="button" className="iconBtn" onClick={() => setOpen(false)} aria-label="Close agent panel"><X size={16} /></button>
       </header>
 
+      {tab === 'apps' ? <RoomConnectorsTab roomId={roomId} /> : (
+      <>
       <div className="agentFeed" ref={feedRef}>
         {tasks.length ? tasks.map((task) => <TaskCard key={task.taskId} task={task} onStop={stop} />) : (
           <div className="agentEmpty">
@@ -254,6 +269,8 @@ const RoomAgentPanel = ({ roomId, socketRef, username }) => {
             <Link to="/connect">Set it up on your computer →</Link>
           </span>
         </div>
+      )}
+      </>
       )}
     </aside>
   ) : null;
