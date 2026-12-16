@@ -55,6 +55,12 @@ const ConnectorCard = ({ app, connections, busy, onConnect, onDisconnect }) => {
               {installed ? 'Disconnect' : 'Remove'}
             </button>
           </div>
+        ) : app.noAuth ? (
+          <span className="connectorNote">No sign-in needed</span>
+        ) : app.managedAuth === false ? (
+          // Composio has no hosted sign-in for this app; it needs our own
+          // OAuth app or API key set up in the Composio dashboard first.
+          <span className="connectorNote" title="This app needs its own credentials set up by an administrator.">Not available yet</span>
         ) : (
           <button type="button" className="btn-primary" disabled={busy} onClick={() => onConnect(app)}>
             {busy ? <Loader2 size={14} className="spin" /> : null} Connect

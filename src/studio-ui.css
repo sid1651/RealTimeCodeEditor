@@ -2775,7 +2775,6 @@ select {
 
 .connectorDescription {
   display: -webkit-box;
-  flex: 1;
   margin: 0;
   overflow: hidden;
   font-size: var(--t-sm);
@@ -2785,7 +2784,7 @@ select {
   -webkit-box-orient: vertical;
 }
 
-.connectorCardFoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.connectorCardFoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
 .connectorCardFoot button { display: inline-flex; align-items: center; gap: 6px; }
 .connectorActions { display: flex; gap: 6px; }
 
@@ -2802,3 +2801,4 @@ select {
   .connectorsHeadIcon { display: none; }
   .connectorsSearch { width: 100%; }
 }
+.connectorNote { font-size: var(--t-sm); color: var(--app-text-tertiary); white-space: nowrap; }

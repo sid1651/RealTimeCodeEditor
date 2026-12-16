@@ -62,6 +62,40 @@ const cleanSchema = (schema) => {
   return { type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false };
 };
 
+const STOP_WORDS = new Set(['the', 'a', 'an', 'to', 'for', 'of', 'in', 'on', 'my', 'me', 'and', 'with', 'this', 'that', 'it', 'please', 'from', 'is', 'are', 'all']);
+const WRITE_WORDS = /\b(add|create|send|post|reply|comment|open|make|write|update|edit|draft|schedule|invite|upload|share|star|merge|close|label|assign|insert|append)\b/i;
+
+// Short forms people type, mapped to the words tool names use.
+const SHORT_FORMS = { repo: 'repository', repos: 'repository', repositorie: 'repository', pr: 'pull', prs: 'pull', mail: 'email', msg: 'message', doc: 'document', docs: 'document' };
+
+const wordsOf = (text) => (text.toLowerCase().match(/[a-z0-9]+/g) || [])
+  .map((word) => SHORT_FORMS[word] || word)
+  .map((word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word))
+  .map((word) => SHORT_FORMS[word] || word)
+  .filter((word) => word.length > 1 && !STOP_WORDS.has(word));
+
+// Pick the app's tools that best match what the user asked. Tools the app
+// marks as destructive (delete, trash…) are never offered.
+const pickTools = (tools, prompt, max) => {
+  const asked = new Set(wordsOf(prompt));
+  const wantsWrite = WRITE_WORDS.test(prompt);
+  return tools
+    .filter((item) => !(item.tags || []).includes('destructiveHint'))
+    .map((item, index) => {
+      const slugWords = wordsOf(item.slug.replace(/_/g, ' '));
+      const descriptionWords = wordsOf(item.description || '').slice(0, 40);
+      let score = 0;
+      for (const word of new Set(slugWords)) if (asked.has(word)) score += 3;
+      for (const word of new Set(descriptionWords)) if (asked.has(word)) score += 1;
+      const readOnly = (item.tags || []).includes('readOnlyHint');
+      if (!wantsWrite && readOnly) score += 1;
+      return { item, score, index };
+    })
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, max)
+    .map(({ item }) => item);
+};
+
 const truncateResult = (value) => {
   const text = JSON.stringify(value ?? null);
   if (text.length <= MAX_RESULT_CHARACTERS) return value;
@@ -74,7 +108,7 @@ const createConnectorToolkit = ({ now = () => Date.now() } = {}) => {
   const toolsFor = async (client, toolkit) => {
     const hit = toolListCache.get(toolkit);
     if (hit && hit.expiresAt > now()) return hit.value;
-    const value = await client.listTools({ toolkit, important: true, limit: 20 });
+    const value = await client.listTools({ toolkit, important: true, limit: 50 });
     toolListCache.set(toolkit, { value, expiresAt: now() + TOOL_LIST_TTL_MS });
     return value;
   };
@@ -97,10 +131,11 @@ const createConnectorToolkit = ({ now = () => Date.now() } = {}) => {
       if (apps.includes(connection.toolkit)) continue;
       apps.push(connection.toolkit);
       const available = await toolsFor(client, connection.toolkit);
-      const picked = (allowedSlugs.length
-        ? available.filter((item) => allowedSlugs.includes(item.slug))
-        : available
-      ).slice(0, MAX_TOOLS_PER_TOOLKIT);
+      const picked = pickTools(
+        allowedSlugs.length ? available.filter((item) => allowedSlugs.includes(item.slug)) : available,
+        prompt,
+        MAX_TOOLS_PER_TOOLKIT
+      );
 
       for (const item of picked) {
         if (Object.keys(tools).length >= MAX_TOOLS_TOTAL) break;
@@ -139,4 +174,5 @@ module.exports = {
   cleanSchema,
   createConnectorToolkit,
   mentionsToolkit,
+  pickTools,
 };

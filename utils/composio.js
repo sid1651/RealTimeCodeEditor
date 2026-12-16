@@ -98,11 +98,23 @@ const createComposioClient = ({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl = 
 
   const getToolkit = async (slug) => simplifyToolkit(await request('GET', `/toolkits/${encodeURIComponent(slug)}`));
 
-  const listCategories = async () => {
+  // Composio returns one row per app and category (tens of thousands of
+  // rows), so count them and keep the most common categories.
+  const listCategories = async ({ top = 20 } = {}) => {
     const data = await request('GET', '/toolkits/categories');
-    return (data?.items || [])
-      .map((item) => ({ id: item.id || item.slug || item.name, name: item.name || item.id }))
-      .filter((item) => item.id);
+    const counts = new Map();
+    for (const item of data?.items || []) {
+      const id = item?.id || item?.slug;
+      if (!id) continue;
+      const entry = counts.get(id) || { id, name: item.name || id, count: 0 };
+      entry.count += 1;
+      counts.set(id, entry);
+    }
+    return [...counts.values()]
+      .filter((item) => item.id !== 'popular')
+      .sort((a, b) => b.count - a.count)
+      .slice(0, top)
+      .map(({ id, name }) => ({ id, name: name.charAt(0).toUpperCase() + name.slice(1) }));
   };
 
   // Each app needs an auth config before anyone can connect it. We use
@@ -156,7 +168,7 @@ const createComposioClient = ({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl = 
 
   const deleteConnection = (id) => request('DELETE', `/connected_accounts/${encodeURIComponent(id)}`);
 
-  const listTools = async ({ toolkit, important = true, limit = 20 } = {}) => {
+  const listTools = async ({ toolkit, important = true, limit = 50 } = {}) => {
     const data = await request('GET', '/tools', {
       query: { toolkit_slug: toolkit, important: important ? 'true' : undefined, limit },
     });
@@ -166,6 +178,7 @@ const createComposioClient = ({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl = 
       description: item.description || item.human_description || '',
       toolkit: item.toolkit?.slug || toolkit,
       inputSchema: item.input_parameters || { type: 'object', properties: {} },
+      tags: Array.isArray(item.tags) ? item.tags : [],
     })).filter((item) => item.slug);
   };
 

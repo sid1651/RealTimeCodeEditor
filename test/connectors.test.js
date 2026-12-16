@@ -4,7 +4,7 @@ const express = require('express');
 
 const { createComposioClient, toQuery } = require('../utils/composio');
 const { createConnectorRouter } = require('../routes/connectorRoutes');
-const { cleanSchema, createConnectorToolkit, mentionsToolkit } = require('../utils/connectorTools');
+const { cleanSchema, createConnectorToolkit, mentionsToolkit, pickTools } = require('../utils/connectorTools');
 
 // A fake fetch that records calls and answers from a route table.
 const fakeFetch = (routes) => {
@@ -272,4 +272,30 @@ test('a failing app tool reports an error to the model instead of throwing', asy
   const result = await tools.SLACK_SEND.execute({}, { toolCallId: 't', messages: [] });
   assert.equal(result.ok, false);
   assert.doesNotMatch(result.error, /network down/);
+});
+
+test('categories are counted and the most common kept', async () => {
+  const rows = [
+    ...Array(5).fill({ id: 'developer-tools', name: 'developer tools' }),
+    ...Array(3).fill({ id: 'email', name: 'email' }),
+    ...Array(9).fill({ id: 'popular', name: 'popular' }),
+    { id: 'rare', name: 'rare' },
+  ];
+  const client = createComposioClient({ apiKey: 'k', fetchImpl: fakeFetch({ 'GET /api/v3/toolkits/categories': () => ({ body: { items: rows } }) }) });
+  assert.deepEqual(await client.listCategories({ top: 2 }), [
+    { id: 'developer-tools', name: 'Developer tools' },
+    { id: 'email', name: 'Email' },
+  ]);
+});
+
+test('pickTools matches the request and never offers destructive tools', () => {
+  const tools = [
+    { slug: 'GITHUB_ADD_A_REPOSITORY_COLLABORATOR', description: '', tags: [] },
+    { slug: 'GITHUB_CREATE_AN_ISSUE', description: 'Create an issue', tags: [] },
+    { slug: 'GITHUB_DELETE_A_REPOSITORY', description: 'Delete', tags: ['destructiveHint'] },
+    { slug: 'GITHUB_LIST_REPOSITORIES_FOR_THE_AUTHENTICATED_USER', description: 'List repos', tags: ['readOnlyHint'] },
+  ];
+  assert.equal(pickTools(tools, 'create a github issue for this bug', 1)[0].slug, 'GITHUB_CREATE_AN_ISSUE');
+  assert.equal(pickTools(tools, 'list my github repos', 1)[0].slug, 'GITHUB_LIST_REPOSITORIES_FOR_THE_AUTHENTICATED_USER');
+  assert.ok(!pickTools(tools, 'delete my github repository', 4).some((t) => t.slug.includes('DELETE')));
 });
