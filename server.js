@@ -15,6 +15,8 @@ const connectDB = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const roomRoutes = require('./routes/roomRoutes');
+const aiRoutes = require('./routes/aiRoutes');
+const connectorRoutes = require('./routes/connectorRoutes');
 const Room = require('./models/Room');
 const { createNotification } = require('./utils/notificationService');
 const ACTIONS = require('./src/Actions');
@@ -124,6 +126,8 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/rooms', roomRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/connectors', connectorRoutes);
 app.use('/api/mcp', mcpApiRouter);
 app.use('/api/agents', agentsRouter);
 app.use('/api/registry', createRegistryRouter({

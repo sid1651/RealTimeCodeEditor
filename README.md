@@ -136,6 +136,21 @@ SENDER_EMAIL=rushitgoyal@gmail.com
 
 The verification email sender is read from `SENDER_EMAIL`.
 
+Optional: `COMPOSIO_API_KEY` turns on **Connectors** (see below). See `.env.example` for every variable.
+
+🔌 Connectors (your apps, used by Kódikos AI)
+
+The Connectors page (`/connectors`, in the dashboard sidebar) lists apps such as GitHub, Gmail, Google Drive/Docs/Sheets/Calendar, Notion, Slack and Supabase. A signed-in user searches or filters by category, clicks Connect, signs in to the app, and finds it under Installed. In a room, when their message to the AI names a connected app ("open a GitHub issue for this bug"), the AI gets a few of that app's tools and acts on the user's own account.
+
+How it works:
+
+- [Composio](https://composio.dev) hosts the catalog, the OAuth sign-in and the tokens. Kódikos stores no third-party tokens; it sends Composio only the Kódikos user id. Set `COMPOSIO_API_KEY` (a project API key from https://platform.composio.dev) on the server. Without it, `/api/connectors/*` answers 503 and the page says Connectors aren't configured.
+- Server: `routes/connectorRoutes.js` (signed-in only): `GET /api/connectors/catalog?search=&category=&cursor=` (cached 10 min), `GET /categories`, `GET /connections`, `POST /connect {toolkit}` (returns the app's sign-in URL), `GET /connections/:id`, `DELETE /connections/:id`. The REST client is `utils/composio.js`.
+- AI: `utils/connectorTools.js` adds tools to the room assistant (`POST /api/ai/chat`) only for apps on an allow-list (`CONNECTOR_AI_TOOLKITS`) that the user has connected and that the message names. At most 4 tools per app and 8 in all, so the prompt stays small.
+- After sign-in, Composio sends the browser back to `CLIENT_URL/connectors` (or the server's own address when `CLIENT_URL` isn't set).
+
+For production, add your own OAuth app per provider in the Composio dashboard (Auth Configs → your client id and secret, redirect URI from Composio). Sign-in screens then show Kódikos instead of Composio, and you get your own provider rate limits. Kódikos prefers such an auth config over Composio's shared one automatically.
+
 3. Install dependencies
 Backend
 cd server
