@@ -12,6 +12,7 @@ import { updateCommunityProject } from '../utils/communityApi';
 import { EmptyRoomsArt, HeroArt, RoomThumbArt } from '../components/Illustrations';
 import { getRoomLanguageGlyph, getRoomLanguageLabel, getRoomRoute } from '../utils/roomLanguage';
 import DashboardSidebar from '../components/DashboardSidebar';
+import { GitHubImportButton } from '../components/GitHubSync';
 
 const ROOMS_PER_PAGE = 3;
 const NOTIFICATIONS_PER_PAGE = 5;
@@ -739,6 +740,7 @@ const DashboardPage = () => {
                 <button type="button" className="btn-primary" onClick={() => navigate('/home')}>
                   <Plus size={18} /> New Room
                 </button>
+                <GitHubImportButton />
               </div>
             </div>
           </section>

@@ -55,9 +55,9 @@ const createComposioClient = ({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl = 
   if (!apiKey) throw new Error('A Composio API key is required.');
   const root = baseUrl.replace(/\/+$/, '');
 
-  const request = async (method, path, { query, body } = {}) => {
+  const request = async (method, path, { query, body, timeoutMs = REQUEST_TIMEOUT_MS } = {}) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetchImpl(`${root}${path}${toQuery(query)}`, {
         method,
@@ -189,7 +189,27 @@ const createComposioClient = ({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl = 
     return { successful: Boolean(data?.successful), data: data?.data ?? null, error: data?.error || null };
   };
 
+  // A raw call to the app's own REST API (e.g. GitHub's) made by Composio
+  // with the user's connected account. Composio answers 200 and passes the
+  // app's own status and body through, so errors are left to the caller.
+  const proxy = async ({ userId, connectedAccountId, method = 'GET', endpoint, body }) => {
+    const data = await request('POST', '/tools/execute/proxy', {
+      // Big trees (a whole project in one request) take longer than a lookup.
+      timeoutMs: 60 * 1000,
+      body: {
+        endpoint,
+        method,
+        connected_account_id: connectedAccountId,
+        // Required when the Composio project has 2FA on; harmless otherwise.
+        user_id: userId,
+        ...(body !== undefined ? { body } : {}),
+      },
+    });
+    return { status: Number(data?.status) || 0, data: data?.data ?? null, headers: data?.headers || {} };
+  };
+
   return {
+    proxy,
     listToolkits,
     getToolkit,
     listCategories,

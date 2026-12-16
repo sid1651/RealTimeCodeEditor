@@ -2802,3 +2802,19 @@ select {
   .connectorsSearch { width: 100%; }
 }
 .connectorNote { font-size: var(--t-sm); color: var(--app-text-tertiary); white-space: nowrap; }
+
+/* GitHub push / import dialogs (src/components/GitHubSync.js) */
+.githubSyncModal { max-height: calc(100vh - 40px); overflow-y: auto; }
+.githubSyncNote { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; opacity: 0.9; }
+.githubSyncHint { margin: 0; font-size: 0.8rem; font-weight: 400; opacity: 0.7; }
+.githubSyncLinkBtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.githubSyncInlineBtn { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+.githubSyncTabs { display: flex; gap: 6px; }
+.githubSyncTabs button { flex: 1; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.25); background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.githubSyncTabs button.active { border-color: currentColor; font-weight: 600; }
+.dashboardModalForm label.githubSyncCheck { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+.dashboardModalForm label.githubSyncCheck input { width: auto; }
+.dashboardModalForm label > span { display: inline-flex; align-items: center; gap: 6px; }
+.githubSyncResult { display: flex; flex-direction: column; gap: 8px; }
+.githubSyncResult p { margin: 0; }
+.githubSyncResult a { display: inline-flex; align-items: center; gap: 6px; }
