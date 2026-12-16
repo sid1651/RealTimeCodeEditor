@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, Compass, Settings, Sparkles, Star, Trash2, LogOut } from '../icons';
+import { Bot, Compass, Plugs, Settings, Sparkles, Star, Trash2, LogOut } from '../icons';
 import { useAuth } from '../context/AuthContext';
 import ThemeToggle from './ThemeToggle';
 
@@ -10,6 +10,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'favorites', label: 'Favorites', icon: Star, path: '/favorites' },
   { id: 'trash', label: 'Trash', icon: Trash2, path: '/trash' },
   { id: 'agents', label: 'AI agents', icon: Bot, path: '/connect' },
+  { id: 'connectors', label: 'Connectors', icon: Plugs, path: '/connectors' },
   { id: 'settings', label: 'Settings', icon: Settings, path: '/settings' },
 ];
 

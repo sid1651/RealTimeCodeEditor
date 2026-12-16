@@ -27,6 +27,7 @@ import PublicHomeRoute from './components/PublicHomeRoute';
 import ConnectAIPage from './pages/ConnectAIPage';
 import McpConsentPage from './pages/McpConsentPage';
 import AgentLinkPage from './pages/AgentLinkPage';
+import ConnectorsPage from './pages/ConnectorsPage';
 
 
 
@@ -60,6 +61,7 @@ function App() {
             <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} ></Route>
             <Route path="/connect" element={<ProtectedRoute><ConnectAIPage /></ProtectedRoute>} ></Route>
             <Route path="/connect/authorize" element={<ProtectedRoute><McpConsentPage /></ProtectedRoute>} ></Route>
+            <Route path="/connectors" element={<ProtectedRoute><ConnectorsPage /></ProtectedRoute>} ></Route>
             <Route path="/agents/link" element={<ProtectedRoute><AgentLinkPage /></ProtectedRoute>} ></Route>
             <Route path="/community" element={<ProtectedRoute><CommunityPage /></ProtectedRoute>} ></Route>
             <Route path="/community/components/:roomId" element={<CommunityComponentPage />} ></Route>
