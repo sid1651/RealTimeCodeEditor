@@ -168,10 +168,12 @@ test('agent pairing is limited, the helper long-poll has a high ceiling', async 
   });
 });
 
-test('code changes over the limit are held and the latest one is sent', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+// Real timers with a short window (Node 18's mock timers cannot mock Date).
+test('code changes over the limit are held and the latest one is sent', async () => {
   const sent = [];
-  const throttle = createCodeChangeThrottle({ limit: 3, windowMs: 1000, now: () => Date.now() });
+  const throttle = createCodeChangeThrottle({ limit: 3, windowMs: 100 });
 
   for (let i = 1; i <= 10; i += 1) {
     throttle.submit('room\u0000js', () => sent.push(`js${i}`));
@@ -180,26 +182,25 @@ test('code changes over the limit are held and the latest one is sent', (t) => {
   assert.deepEqual(sent, ['js1', 'js2', 'js3']);
   assert.equal(throttle.heldCount, 2);
 
-  t.mock.timers.tick(1000);
+  await wait(150);
   assert.deepEqual(sent, ['js1', 'js2', 'js3', 'js10', 'css1']);
   assert.equal(throttle.heldCount, 0);
 
-  // A new window after a quiet second relays straight away again.
-  t.mock.timers.tick(1000);
+  // A new window after a quiet spell relays straight away again.
+  await wait(150);
   throttle.submit('room\u0000js', () => sent.push('js11'));
   assert.equal(sent.at(-1), 'js11');
 });
 
-test('closing the throttle sends what it holds', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+test('closing the throttle sends what it holds', async () => {
   const sent = [];
-  const throttle = createCodeChangeThrottle({ limit: 1, windowMs: 1000, now: () => Date.now() });
+  const throttle = createCodeChangeThrottle({ limit: 1, windowMs: 100 });
   throttle.submit('k', () => sent.push(1));
   throttle.submit('k', () => sent.push(2));
   throttle.submit('k', () => sent.push(3));
   throttle.close();
   assert.deepEqual(sent, [1, 3]);
-  t.mock.timers.tick(2000);
+  await wait(150);
   assert.deepEqual(sent, [1, 3]);
 });
 
