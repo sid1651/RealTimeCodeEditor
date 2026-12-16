@@ -466,7 +466,7 @@ const createAgentHub = ({ io, provider, mcpUrl, appUrl, limiters = {} }) => {
 
   // ----- Rooms -----
   const loadRoom = async (req, res) => {
-    const room = await Room.findOne({ roomId: req.params.roomId }).select('roomId title language owner privacy collaborators').lean();
+    const room = await Room.findOne({ roomId: req.params.roomId }).select('roomId title language owner privacy collaborators interview').lean();
     if (!room || !canAccessRoom(room, String(req.user._id))) {
       res.status(404).json({ message: 'Room not found.' });
       return null;

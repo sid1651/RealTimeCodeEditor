@@ -18,6 +18,8 @@ import CollaborativeCodeEditor from './CollaborativeCodeEditor';
 import EditorSidebar from './EditorSidebar';
 import EditorTopbar from './EditorTopbar';
 import RoomAgentPanel from './RoomAgentPanel';
+import InterviewPanel from './InterviewPanel';
+import useInterview from '../hooks/useInterview';
 import LiveMousePointers from './LiveMousePointers';
 import RoomCodeLoader from './RoomCodeLoader';
 import RoomWaitingScreen from './RoomWaitingScreen';
@@ -185,7 +187,10 @@ const CompiledRoomPage = ({ language }) => {
   const participantIdRef = useRef(getRoomParticipantId(roomId, location.state?.participantId));
   const [userRole, setUserRole] = useState(initialRoleRef.current);
   const userRoleRef = useRef(initialRoleRef.current);
-  const isSpectator = userRole === 'spectator';
+  // Interview rooms: the candidate's editor is read-only outside the clock.
+  const [interviewRoom, setInterviewRoom] = useState(null);
+  const interviewMode = useInterview({ roomId, room: interviewRoom, socketRef: socketRef });
+  const isSpectator = userRole === 'spectator' || interviewMode.isLocked;
 
   const [files, setFiles] = useState(() => ({ [project.entry]: config.defaultCode }));
   const filesRef = useRef(files);
@@ -347,6 +352,7 @@ const CompiledRoomPage = ({ language }) => {
           setRoomLoadError('This room could not be found. Please check the link or go back to the dashboard.');
           return;
         }
+        setInterviewRoom(room.interview?.enabled ? { interview: room.interview } : null);
 
         applyRoomCode(room.code || {});
         roomLoadedRef.current = true;
@@ -1141,7 +1147,7 @@ const CompiledRoomPage = ({ language }) => {
   const entryOptions = runnableFiles(language, files, entry);
 
   return (
-    <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''}`}>
+    <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''} ${interviewMode.isInterview ? 'has-interview' : ''} ${interviewMode.isInterview && !interviewMode.isInterviewer ? 'interview-candidate' : ''}`}>
       <EditorSidebar
         roomLabel={`${config.label} room`}
         filesPanel={(
@@ -1194,7 +1200,7 @@ const CompiledRoomPage = ({ language }) => {
           clients={clients}
           socketRef={socketRef}
           selfUsername={username}
-          extraActions={<RoomAgentPanel roomId={roomId} socketRef={socketRef} username={username} />}
+          extraActions={interviewMode.hidesAI ? null : <RoomAgentPanel roomId={roomId} socketRef={socketRef} username={username} />}
         />
 
         <LiveMousePointers socketRef={socketRef} roomId={roomId} username={username}>
@@ -1367,6 +1373,10 @@ const CompiledRoomPage = ({ language }) => {
         </div>
         </LiveMousePointers>
       </div>
+
+      {interviewMode.isInterview ? (
+        <InterviewPanel roomId={roomId} interview={interviewMode} language={language} />
+      ) : null}
 
       {isInviteModalOpen ? <div className="dashboardModalBackdrop" onClick={() => setIsInviteModalOpen(false)} /> : null}
       {isInviteModalOpen ? (

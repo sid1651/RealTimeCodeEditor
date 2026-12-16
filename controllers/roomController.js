@@ -3,6 +3,8 @@ const Room = require('../models/Room');
 const User = require('../models/User');
 const { createNotification, createNotifications } = require('../utils/notificationService');
 const { allocateComponentCode, installCommandFor } = require('../utils/componentRegistry');
+const { changedCode, isCodeLocked, publicInterview } = require('../utils/interview');
+const { recordInterviewFrame } = require('./interviewController');
 
 const roomTemplates = {
   blank: {
@@ -98,6 +100,11 @@ const formatRoom = (room) => ({
       likedBy: room.community?.component?.likedBy || [],
     },
   },
+  // Interview rooms: the clock and problem title only. The statement, tests
+  // and notes come from /api/interviews/:roomId for whoever may see them.
+  interview: room.interview?.enabled
+    ? { ...publicInterview(room.interview), problemStatement: undefined }
+    : null,
   createdAt: room.createdAt,
   updatedAt: room.updatedAt,
 });
@@ -412,6 +419,13 @@ const getRoomById = async (req, res) => {
       return res.status(403).json({ message: 'You do not have access to this room.' });
     }
 
+    // Interviews are one to one: once a candidate is in, nobody else but the
+    // interviewer can open the room.
+    const candidateUserId = room.interview?.enabled ? room.interview.candidateUserId : null;
+    if (candidateUserId && !isRoomOwner(room, requestUserId || '') && String(candidateUserId) !== String(requestUserId)) {
+      return res.status(403).json({ message: 'This interview already has a candidate.' });
+    }
+
     const alreadyCollaborating = requestUserId ? isRoomCollaborator(room, requestUserId) : false;
     if (requestUserId && !alreadyCollaborating) {
       room.collaborators.push({
@@ -482,6 +496,16 @@ const updateRoom = async (req, res) => {
       });
     }
 
+    if (code && typeof code === 'object' && isCodeLocked(room, requestUserId)) {
+      return res.status(409).json({
+        message: 'The interview is not running, so the code is read-only.',
+        code: 'interview_locked',
+      });
+    }
+    const interviewChanges = room.interview?.enabled && code && typeof code === 'object'
+      ? changedCode(room.toObject().code, code)
+      : null;
+
     if (typeof title === 'string' && title.trim()) {
       room.title = title.trim();
     }
@@ -515,6 +539,11 @@ const updateRoom = async (req, res) => {
     }
 
     await room.save();
+
+    if (interviewChanges) {
+      recordInterviewFrame(Room, room, interviewChanges, req.user?.name || 'Candidate')
+        .catch((error) => console.error(`Failed to record interview frame for ${room.roomId}:`, error.message));
+    }
 
     return res.status(200).json({
       message: 'Room updated successfully.',

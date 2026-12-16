@@ -13,6 +13,7 @@ import { EmptyRoomsArt, HeroArt, RoomThumbArt } from '../components/Illustration
 import { getRoomLanguageGlyph, getRoomLanguageLabel, getRoomRoute } from '../utils/roomLanguage';
 import DashboardSidebar from '../components/DashboardSidebar';
 import { GitHubImportButton } from '../components/GitHubSync';
+import InterviewCreateModal from '../components/InterviewCreateModal';
 
 const ROOMS_PER_PAGE = 3;
 const NOTIFICATIONS_PER_PAGE = 5;
@@ -130,6 +131,7 @@ const DashboardPage = () => {
   const [roomPage, setRoomPage] = useState(0);
   const [roomPageDirection, setRoomPageDirection] = useState('down');
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [isInterviewModalOpen, setIsInterviewModalOpen] = useState(false);
   const [onboardingStepIndex, setOnboardingStepIndex] = useState(0);
   const [isCompletingOnboarding, setIsCompletingOnboarding] = useState(false);
   const [onboardingTargetRect, setOnboardingTargetRect] = useState(null);
@@ -711,6 +713,9 @@ const DashboardPage = () => {
                 </div>
               )}
             </div>
+            <button type="button" className="btn-outline" onClick={() => setIsInterviewModalOpen(true)}>
+              <FileCode2 size={18} /> New Interview
+            </button>
             <button type="button" className="btn-primary dashboardCreateBtn" onClick={() => navigate('/home')} data-tour-id="create">
               <Plus size={18} /> Create Room
             </button>
@@ -879,6 +884,9 @@ const DashboardPage = () => {
                     <div className="roomCardHeader">
                       <div>
                         <span className={`roomLanguagePill ${room.language}`}>{getRoomLanguageLabel(room.language)}</span>
+                        {room.interview?.enabled ? (
+                          <span className="roomInterviewPill">Interview · {room.interview.status === 'live' ? 'live' : room.interview.status === 'ended' ? 'ended' : 'not started'}</span>
+                        ) : null}
                         <h4>{room.title}</h4>
                       </div>
                       <button type="button" className="roomMenuBtn" onClick={() => setEditingRoom(room) || setEditingTitle(room.title)}>
@@ -1013,6 +1021,16 @@ const DashboardPage = () => {
           </form>
         </div>
       )}
+
+      {isInterviewModalOpen ? (
+        <InterviewCreateModal
+          onClose={() => setIsInterviewModalOpen(false)}
+          onCreated={(room) => {
+            setIsInterviewModalOpen(false);
+            openRoom(room);
+          }}
+        />
+      ) : null}
 
       {isOnboardingOpen && currentOnboardingStep ? (
         <div className="onboardingOverlay" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">

@@ -18,6 +18,8 @@ const roomRoutes = require('./routes/roomRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const connectorRoutes = require('./routes/connectorRoutes');
 const githubSyncRoutes = require('./routes/githubSyncRoutes');
+const interviewRoutes = require('./routes/interviewRoutes');
+const interviewLive = require('./utils/interviewLive');
 const Room = require('./models/Room');
 const { createNotification } = require('./utils/notificationService');
 const ACTIONS = require('./src/Actions');
@@ -131,6 +133,7 @@ app.use('/api/rooms', roomRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/connectors', connectorRoutes);
 app.use('/api/github', githubSyncRoutes);
+app.use('/api/interviews', interviewRoutes);
 app.use('/api/mcp', mcpApiRouter);
 app.use('/api/agents', agentsRouter);
 app.use('/api/registry', createRegistryRouter({
@@ -152,6 +155,8 @@ app.use('/api', (req, res) => {
     path: req.originalUrl,
   });
 });
+
+interviewLive.init(io);
 
 const userSocketMap = {};
 const roomStateMap = {};
@@ -291,7 +296,10 @@ function promoteNextLeader(roomId) {
   }
 
   const clients = getAllConnectedClients(roomId, '/js');
-  const nextLeader = clients[0];
+  // In an interview room nobody but the interviewer leads.
+  const nextLeader = interviewLive.isInterview(roomId)
+    ? clients.find((client) => interviewLive.isInterviewer(roomId, client.userId))
+    : clients[0];
 
   roomState.leaderParticipantId = nextLeader ? nextLeader.participantId : null;
 
@@ -373,7 +381,8 @@ function setupNamespace(namespace) {
         [...socket.rooms].filter((roomId) => roomId !== socket.id).forEach((roomId) => {
           if (namespace !== '/js') return;
           const roomState = getRoomState(roomId);
-          if (!roomState.leaderParticipantId) {
+          if (!roomState.leaderParticipantId
+            && (!interviewLive.isInterview(roomId) || interviewLive.isInterviewer(roomId, dropped.info.userId))) {
             roomState.leaderParticipantId = dropped.info.participantId;
           }
           if (roomState.leaderParticipantId === dropped.info.participantId) {
@@ -390,10 +399,28 @@ function setupNamespace(namespace) {
 
     socket.on(ACTIONS.JOIN, async ({ roomId, username, role, participantId, userId }) => {
       if (namespace === '/js') {
+        // Interview rooms are one to one: the interviewer (the owner) always
+        // leads, the candidate always waits to be let in, nobody else joins.
+        await interviewLive.load(Room, roomId);
         const roomState = getRoomState(roomId);
+        const interviewRole = interviewLive.joinRole(roomId, userId, [
+          ...getAllConnectedClients(roomId, '/js'),
+          ...roomState.pendingClients,
+        ].filter((client) => client.participantId !== participantId && !interviewLive.isInterviewer(roomId, client.userId))
+          .map((client) => client.userId || client.participantId));
+        if (interviewRole === 'full') {
+          socket.emit(ACTIONS.JOIN_ERROR, { message: 'This interview already has a candidate.' });
+          return;
+        }
+        if (interviewRole === 'interviewer' && roomState.leaderParticipantId !== participantId) {
+          roomState.leaderParticipantId = participantId;
+          getAllConnectedClients(roomId, '/js').forEach((client) => {
+            if (userSocketMap[client.socketId]) userSocketMap[client.socketId].isLeader = false;
+          });
+        }
         let clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
         const isReturningLeader = roomState.leaderParticipantId === participantId;
-        const isReturningParticipant = clientsInRoom && clientsInRoom.size > 0 && !isReturningLeader
+        const isReturningParticipant = (interviewRole === 'candidate' || (clientsInRoom && clientsInRoom.size > 0)) && !isReturningLeader
           ? await wasAdmittedBefore(roomId, participantId)
           : false;
         if (!socket.connected) {
@@ -401,7 +428,8 @@ function setupNamespace(namespace) {
         }
         // Look again: someone may have joined while the database answered.
         clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
-        const isFirst = !clientsInRoom || clientsInRoom.size === 0;
+        // The candidate never takes over an empty interview room.
+        const isFirst = (!clientsInRoom || clientsInRoom.size === 0) && interviewRole !== 'candidate';
 
         if (!isFirst && !isReturningLeader && !isReturningParticipant) {
           const alreadyPending = roomState.pendingClients.some((client) => client.participantId === participantId);
@@ -411,6 +439,7 @@ function setupNamespace(namespace) {
               username,
               role,
               participantId,
+              userId: userId || null,
             });
           }
 
@@ -455,10 +484,15 @@ function setupNamespace(namespace) {
           participantId,
         });
       });
+      if (namespace === '/js' && isLeader && roomState.pendingClients.length) {
+        emitJoinRequest(roomId);
+      }
     });
 
     socket.on(ACTIONS.CODE_CHANGE, ({ roomId, code, editorType } = {}) => {
       if (!roomId) return;
+      // Interview rooms: the candidate's edits stop when the clock does.
+      if (interviewLive.blocksEdit(roomId, userSocketMap[socket.id]?.userId)) return;
       codeChangeThrottle.submit(`${roomId}\u0000${editorType}`, () => {
         socket.in(roomId).emit(ACTIONS.CODE_CHANGE, { code, editorType });
       });
@@ -548,6 +582,15 @@ function setupNamespace(namespace) {
         return;
       }
 
+      if (interviewLive.isInterview(roomId)) {
+        const others = getAllConnectedClients(roomId, '/js')
+          .filter((client) => !interviewLive.isInterviewer(roomId, client.userId))
+          .map((client) => client.userId || client.participantId);
+        if (interviewLive.joinRole(roomId, roomState.pendingClients[pendingIndex].userId, others) === 'full') {
+          return;
+        }
+      }
+
       const [pendingClient] = roomState.pendingClients.splice(pendingIndex, 1);
       const pendingInfo = userSocketMap[pendingClient.socketId];
 
@@ -568,6 +611,9 @@ function setupNamespace(namespace) {
 
       pendingSocket.join(roomId);
       rememberAdmitted(roomId, pendingClient.participantId);
+      if (interviewLive.isInterview(roomId)) {
+        interviewLive.setCandidate(Room, roomId, pendingInfo.userId);
+      }
       io.of('/js').to(pendingClient.socketId).emit(ACTIONS.JOIN_APPROVED, {
         roomId,
       });
