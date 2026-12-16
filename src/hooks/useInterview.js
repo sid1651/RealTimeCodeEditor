@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'react-hot-toast';
 import { getInterview } from '../utils/interviewApi';
 
 const INTERVIEW_STATE_EVENT = 'interview-state';
+const INTERVIEW_ALERT_EVENT = 'interview-alert';
 
 // What a room page needs to know about interview mode: whether this room is
 // an interview, whether you are the interviewer, the clock, and whether the
@@ -15,6 +17,8 @@ const useInterview = ({ roomId, room, socketRef }) => {
   const [state, setState] = useState({ interview: null, isInterviewer: false, private: null });
   const [now, setNow] = useState(() => Date.now());
   const clockOffsetRef = useRef(0);
+  const isInterviewerRef = useRef(false);
+  isInterviewerRef.current = state.isInterviewer;
   const isInterview = Boolean(room?.interview?.enabled);
 
   const apply = useCallback((interview) => {
@@ -60,18 +64,39 @@ const useInterview = ({ roomId, room, socketRef }) => {
       // The candidate only receives the statement once the clock runs.
       if (payload?.interview?.status === 'live') refresh();
     };
+    // The interviewer hears when the candidate leaves full screen.
+    const onAlert = (payload) => {
+      if (payload?.roomId && payload.roomId !== roomId) return;
+      if (payload?.type !== 'fullscreen-exit' || !isInterviewerRef.current) return;
+      toast(payload.reason === 'refused'
+        ? 'The candidate’s browser did not allow full screen.'
+        : `The candidate left full screen (${payload.count}×).`, { icon: '⚠️' });
+      setState((current) => {
+        if (!current.isInterviewer) return current;
+        return {
+          ...current,
+          private: {
+            ...(current.private || {}),
+            fullscreenExits: [...(current.private?.fullscreenExits || []), payload.at],
+          },
+        };
+      });
+    };
     const attach = () => {
       const socket = socketRef?.current;
       if (socket === attached) return;
       attached?.off(INTERVIEW_STATE_EVENT, onState);
+      attached?.off(INTERVIEW_ALERT_EVENT, onAlert);
       attached = socket || null;
       attached?.on(INTERVIEW_STATE_EVENT, onState);
+      attached?.on(INTERVIEW_ALERT_EVENT, onAlert);
     };
     attach();
     const timer = setInterval(attach, 1000);
     return () => {
       clearInterval(timer);
       attached?.off(INTERVIEW_STATE_EVENT, onState);
+      attached?.off(INTERVIEW_ALERT_EVENT, onAlert);
     };
   }, [apply, isInterview, refresh, roomId, socketRef]);
 

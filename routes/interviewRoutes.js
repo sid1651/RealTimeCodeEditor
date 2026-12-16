@@ -18,5 +18,6 @@ router.put('/:roomId/notes', protect, controller.saveNotes);
 router.post('/:roomId/run-tests', protect, controller.runInterviewTests);
 router.get('/:roomId/replay', protect, controller.getReplay);
 router.put('/:roomId/scorecard', protect, controller.saveScorecard);
+router.post('/:roomId/fullscreen-exit', protect, controller.reportFullscreenExit);
 
 module.exports = router;

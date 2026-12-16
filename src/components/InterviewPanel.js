@@ -9,6 +9,7 @@ import {
   History,
   LockKeyhole,
   PanelLeftOpen,
+  Maximize,
   Pencil,
   Play,
   Plus,
@@ -21,6 +22,7 @@ import {
   SCORECARD_AREAS,
   endInterview,
   getInterviewReplay,
+  reportFullscreenExit,
   runInterviewTests,
   saveInterviewNotes,
   saveInterviewScorecard,
@@ -148,7 +150,7 @@ const ProblemTab = ({ roomId, interview }) => {
         <p className="interviewNotice"><LockKeyhole size={14} /> Time is up. The editor is now read-only.</p>
       ) : null}
       {!isInterviewer && status === 'ready' ? (
-        <p className="interviewNotice"><Clock3 size={14} /> You have {data.durationMinutes} minutes once it starts. The assistant is off for this interview.</p>
+        <p className="interviewNotice"><Clock3 size={14} /> You have {data.durationMinutes} minutes once it starts, in full screen. The assistant is off for this interview.</p>
       ) : null}
     </div>
   );
@@ -575,6 +577,84 @@ const ReviewTab = ({ roomId, interview, language }) => {
   );
 };
 
+// ----- Candidate: full screen while the clock runs -----
+
+const fullscreenSupported = () => typeof document !== 'undefined'
+  && Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+
+const isFullscreen = () => Boolean(document.fullscreenElement);
+
+// While the interview is live the candidate works in full screen. Browsers
+// only enter full screen from a click, so a cover asks for it; leaving full
+// screen brings the cover back and tells the interviewer.
+const CandidateFullscreenGate = ({ roomId, status, durationMinutes }) => {
+  const [inFullscreen, setInFullscreen] = useState(() => (typeof document !== 'undefined' ? isFullscreen() : false));
+  // Set when the browser refused full screen: the candidate may go on in the
+  // window, and the interviewer is told.
+  const [refused, setRefused] = useState(false);
+  const [continued, setContinued] = useState(false);
+  const statusRef = useRef(status);
+  statusRef.current = status;
+
+  useEffect(() => {
+    const onChange = () => {
+      const now = isFullscreen();
+      setInFullscreen(now);
+      if (!now && statusRef.current === 'live') {
+        reportFullscreenExit(roomId).catch(() => {});
+      }
+      if (now) setContinued(false);
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, [roomId]);
+
+  // When time is up, leave full screen for them.
+  useEffect(() => {
+    if (status === 'ended' && isFullscreen()) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }, [status]);
+
+  if (status !== 'live' || inFullscreen || continued || !fullscreenSupported()) return null;
+
+  const enter = () => {
+    document.documentElement.requestFullscreen().catch(() => {
+      if (!refused) reportFullscreenExit(roomId, 'refused').catch(() => {});
+      setRefused(true);
+    });
+  };
+
+  return (
+    <div className="interviewGate" role="dialog" aria-modal="true" aria-label="Enter full screen">
+      <div className="interviewGateCard">
+        <span className="interviewBadge"><FileText size={12} /> Interview</span>
+        <h2>The interview is running</h2>
+        <p>
+          Work in full screen until the {durationMinutes}-minute clock ends. Leaving full screen
+          is shown to your interviewer.
+        </p>
+        <div className="interviewGateActions">
+          <button type="button" className="btn-primary" onClick={enter} autoFocus>
+            <Maximize size={16} /> Enter full screen
+          </button>
+          {refused ? (
+            <button type="button" className="btn-outline" onClick={() => setContinued(true)}>
+              Continue in this window
+            </button>
+          ) : null}
+        </div>
+        {refused ? (
+          <p className="interviewGateNote" role="status">
+            Your browser did not allow full screen. You can try again or continue in this window;
+            your interviewer has been told.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+};
+
 // ----- The panel -----
 
 const InterviewPanel = ({ roomId, interview, language, roomUrl }) => {
@@ -630,6 +710,10 @@ const InterviewPanel = ({ roomId, interview, language, roomUrl }) => {
     : [];
 
   return (
+    <>
+    {!isInterviewer ? (
+      <CandidateFullscreenGate roomId={roomId} status={status} durationMinutes={interview.interview.durationMinutes} />
+    ) : null}
     <aside className="interviewPanel" aria-label="Interview">
       <header className="interviewPanelHead">
         <div className="interviewPanelTitle">
@@ -640,6 +724,12 @@ const InterviewPanel = ({ roomId, interview, language, roomUrl }) => {
           </button>
         </div>
         <Clock interview={interview} />
+        {isInterviewer && interview.private?.fullscreenExits?.length ? (
+          <p className="interviewAlert" role="status">
+            Candidate out of full screen {interview.private.fullscreenExits.length}×
+            {' '}(last {new Date(interview.private.fullscreenExits[interview.private.fullscreenExits.length - 1]).toLocaleTimeString()})
+          </p>
+        ) : null}
         {isInterviewer ? (
           <div className="interviewControls">
             {status === 'ready' ? (
@@ -691,6 +781,7 @@ const InterviewPanel = ({ roomId, interview, language, roomUrl }) => {
         {isInterviewer && tab === 'review' ? <ReviewTab roomId={roomId} interview={interview} language={language} /> : null}
       </div>
     </aside>
+    </>
   );
 };
 

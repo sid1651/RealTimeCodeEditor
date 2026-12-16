@@ -1104,7 +1104,7 @@ const CompiledRoomPage = ({ language }) => {
   const entryOptions = runnableFiles(language, files, entry);
 
   return (
-    <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''} ${interviewMode.isInterview ? 'has-interview' : ''}`}>
+    <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''} ${interviewMode.isInterview ? 'has-interview' : ''} ${interviewMode.isInterview && !interviewMode.isInterviewer ? 'interview-candidate' : ''}`}>
       <EditorSidebar
         roomLabel={`${config.label} room`}
         filesPanel={(

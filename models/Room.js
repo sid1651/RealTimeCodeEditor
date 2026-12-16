@@ -241,6 +241,9 @@ const interviewSchema = new mongoose.Schema(
     startedAt: { type: Date, default: null },
     endsAt: { type: Date, default: null },
     endedAt: { type: Date, default: null },
+    // Interviews are one to one: the first person the interviewer admits
+    // is the candidate, and nobody else can join.
+    candidateUserId: { type: String, default: null },
   },
   { _id: false }
 );
@@ -282,6 +285,8 @@ const interviewPrivateSchema = new mongoose.Schema(
       type: [{ _id: false, at: Date, by: String, code: mongoose.Schema.Types.Mixed }],
       default: [],
     },
+    // Each time the candidate left full screen while the clock ran.
+    fullscreenExits: { type: [Date], default: [] },
     scorecard: {
       type: {
         ratings: [{ _id: false, area: String, score: Number }],

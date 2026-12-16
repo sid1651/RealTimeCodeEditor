@@ -10,6 +10,7 @@ export const endInterview = async (roomId) => (await api.post(`${base(roomId)}/e
 export const saveInterviewNotes = async (roomId, notes) => (await api.put(`${base(roomId)}/notes`, { notes })).data;
 export const runInterviewTests = async (roomId) => (await api.post(`${base(roomId)}/run-tests`)).data;
 export const getInterviewReplay = async (roomId) => (await api.get(`${base(roomId)}/replay`)).data;
+export const reportFullscreenExit = async (roomId, reason = 'left') => (await api.post(`${base(roomId)}/fullscreen-exit`, { reason })).data;
 export const saveInterviewScorecard = async (roomId, scorecard) => (await api.put(`${base(roomId)}/scorecard`, scorecard)).data;
 
 export const SCORECARD_AREAS = ['Problem solving', 'Code quality', 'Communication', 'Testing & edge cases'];

@@ -333,3 +333,64 @@ test('the room AI and agents are closed to the candidate in interview rooms', ()
   assert.equal(canAccessRoom({ ...shared, interview: { enabled: true } }, CANDIDATE), false);
   assert.equal(canAccessRoom({ ...shared, interview: { enabled: true } }, OWNER), true);
 });
+
+test('interviews are one to one: the owner leads, one candidate, nobody else', async () => {
+  const live = require('../utils/interviewLive');
+  const roomId = 'one-to-one-room';
+  const saved = [];
+  const Room = { updateOne: async (filter, update) => saved.push({ filter, update }) };
+  live.remember({ roomId, owner: OWNER, interview: { enabled: true, durationMinutes: 30 } });
+
+  assert.equal(live.joinRole(roomId, OWNER, [CANDIDATE]), 'interviewer');
+  assert.equal(live.joinRole(roomId, CANDIDATE, []), 'candidate');
+  assert.equal(live.joinRole(roomId, CANDIDATE, [CANDIDATE]), 'candidate', 'a second tab of the same person is fine');
+  assert.equal(live.joinRole(roomId, 'cccccccccccccccccccccccc', [CANDIDATE]), 'full', 'someone else is already waiting');
+
+  await live.setCandidate(Room, roomId, CANDIDATE);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].update.$set['interview.candidateUserId'], CANDIDATE);
+  assert.equal(live.joinRole(roomId, CANDIDATE, []), 'candidate', 'the candidate can come back');
+  assert.equal(live.joinRole(roomId, 'cccccccccccccccccccccccc', []), 'full', 'nobody else, even when the room is empty');
+
+  await live.setCandidate(Room, roomId, 'cccccccccccccccccccccccc');
+  assert.equal(saved.length, 1, 'the candidate is set once');
+
+  assert.equal(live.joinRole('not-an-interview', CANDIDATE, [OWNER]), null, 'ordinary rooms are unchanged');
+  live.forget(roomId);
+});
+
+test('leaving full screen during the interview is recorded and reported', async () => {
+  const Room = makeRoomModel();
+  const alerts = [];
+  const controller = createInterviewController({
+    Room,
+    executeCode: async () => ({ status: 200, body: {} }),
+    getTemplateCode: () => ({ python: '' }),
+    live: { remember() {}, emitAlert: (roomId, alert) => alerts.push(alert) },
+  });
+  const created = await call(controller.createInterview, {
+    user: owner,
+    body: { language: 'python', problemTitle: 'p', problemStatement: 's', durationMinutes: 10 },
+  });
+  const { roomId } = created.body.room;
+
+  const beforeStart = await call(controller.reportFullscreenExit, { user: candidate, params: { roomId } });
+  assert.equal(beforeStart.body.recorded, false, 'nothing to record before the clock starts');
+
+  await call(controller.startInterview, { user: owner, params: { roomId } });
+  Room.docs.get(roomId).interview.candidateUserId = CANDIDATE;
+
+  const first = await call(controller.reportFullscreenExit, { user: candidate, params: { roomId } });
+  assert.equal(first.body.count, 1);
+  assert.equal(alerts[0].type, 'fullscreen-exit');
+  assert.equal(alerts[0].reason, 'left');
+
+  await call(controller.reportFullscreenExit, { user: candidate, params: { roomId }, body: { reason: 'refused' } });
+  assert.equal(alerts[1].reason, 'refused', 'a browser that refused full screen is reported as such');
+
+  const stranger = { _id: 'cccccccccccccccccccccccc', name: 'Someone' };
+  assert.equal((await call(controller.reportFullscreenExit, { user: stranger, params: { roomId } })).statusCode, 403);
+
+  const view = await call(controller.getInterview, { user: owner, params: { roomId } });
+  assert.equal(view.body.private.fullscreenExits.length, 2);
+});

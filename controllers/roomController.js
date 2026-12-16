@@ -399,6 +399,13 @@ const getRoomById = async (req, res) => {
       return res.status(403).json({ message: 'You do not have access to this room.' });
     }
 
+    // Interviews are one to one: once a candidate is in, nobody else but the
+    // interviewer can open the room.
+    const candidateUserId = room.interview?.enabled ? room.interview.candidateUserId : null;
+    if (candidateUserId && !isRoomOwner(room, requestUserId || '') && String(candidateUserId) !== String(requestUserId)) {
+      return res.status(403).json({ message: 'This interview already has a candidate.' });
+    }
+
     const alreadyCollaborating = requestUserId ? isRoomCollaborator(room, requestUserId) : false;
     if (requestUserId && !alreadyCollaborating) {
       room.collaborators.push({

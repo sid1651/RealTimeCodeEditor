@@ -761,7 +761,7 @@ const EditorPage = () => {
   };
 
   return (
-    <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''} ${interviewMode.isInterview ? 'has-interview' : ''}`}>
+    <div className={`mainWrape ${isCollapsed ? 'collapsed' : ''} ${interviewMode.isInterview ? 'has-interview' : ''} ${interviewMode.isInterview && !interviewMode.isInterviewer ? 'interview-candidate' : ''}`}>
       <EditorSidebar
         roomLabel="Web room"
         isCollapsed={isCollapsed}

@@ -49,6 +49,7 @@ const createInterviewController = ({ Room, executeCode, getTemplateCode, live })
       lastRun: priv.lastRun || null,
       scorecard: priv.scorecard || null,
       timelineFrames: (priv.timeline || []).length,
+      fullscreenExits: priv.fullscreenExits || [],
     };
   };
 
@@ -208,6 +209,26 @@ const createInterviewController = ({ Room, executeCode, getTemplateCode, live })
     return res.json({ language: room.language, frames });
   };
 
+  // The candidate's page reports each time they leave full screen while the
+  // clock runs; the interviewer is told at once.
+  const reportFullscreenExit = async (req, res) => {
+    const room = await findRoom(req.params.roomId, { withPrivate: true });
+    if (!room || !room.interview?.enabled) return res.status(404).json({ message: 'Interview not found.' });
+    const userId = getUserId(req);
+    if (isOwner(room, userId)) return res.json({ recorded: false });
+    const candidate = room.interview.candidateUserId;
+    if (candidate && String(candidate) !== String(userId)) return res.status(403).json({ message: 'You are not the candidate.' });
+    if (interviewStatus(room.interview) !== 'live') return res.json({ recorded: false });
+    if (!room.interviewPrivate) room.interviewPrivate = { notes: '', tests: [], timeline: [], fullscreenExits: [] };
+    const exits = [...(room.interviewPrivate.fullscreenExits || []), new Date()].slice(-200);
+    room.interviewPrivate.fullscreenExits = exits;
+    room.markModified('interviewPrivate');
+    await room.save();
+    const reason = req.body?.reason === 'refused' ? 'refused' : 'left';
+    live?.emitAlert?.(room.roomId, { type: 'fullscreen-exit', reason, count: exits.length, at: exits[exits.length - 1] });
+    return res.json({ recorded: true, count: exits.length });
+  };
+
   const saveScorecard = async (req, res) => {
     const room = await loadOwnedInterview(req, res, { withPrivate: true });
     if (!room) return;
@@ -239,6 +260,7 @@ const createInterviewController = ({ Room, executeCode, getTemplateCode, live })
     runInterviewTests: safe(runInterviewTests, 'Unable to run the tests.'),
     getReplay: safe(getReplay, 'Unable to load the replay.'),
     saveScorecard: safe(saveScorecard, 'Unable to save the scorecard.'),
+    reportFullscreenExit: safe(reportFullscreenExit, 'Unable to record that.'),
   };
 };
 

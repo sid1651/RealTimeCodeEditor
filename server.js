@@ -244,7 +244,10 @@ function promoteNextLeader(roomId) {
   }
 
   const clients = getAllConnectedClients(roomId, '/js');
-  const nextLeader = clients[0];
+  // In an interview room nobody but the interviewer leads.
+  const nextLeader = interviewLive.isInterview(roomId)
+    ? clients.find((client) => interviewLive.isInterviewer(roomId, client.userId))
+    : clients[0];
 
   roomState.leaderParticipantId = nextLeader ? nextLeader.participantId : null;
 
@@ -323,7 +326,8 @@ function setupNamespace(namespace) {
         [...socket.rooms].filter((roomId) => roomId !== socket.id).forEach((roomId) => {
           if (namespace !== '/js') return;
           const roomState = getRoomState(roomId);
-          if (!roomState.leaderParticipantId) {
+          if (!roomState.leaderParticipantId
+            && (!interviewLive.isInterview(roomId) || interviewLive.isInterviewer(roomId, dropped.info.userId))) {
             roomState.leaderParticipantId = dropped.info.participantId;
           }
           if (roomState.leaderParticipantId === dropped.info.participantId) {
@@ -339,12 +343,29 @@ function setupNamespace(namespace) {
     }
 
     socket.on(ACTIONS.JOIN, async ({ roomId, username, role, participantId, userId }) => {
-      interviewLive.load(Room, roomId);
       if (namespace === '/js') {
+        // Interview rooms are one to one: the interviewer (the owner) always
+        // leads, the candidate always waits to be let in, nobody else joins.
+        await interviewLive.load(Room, roomId);
         const roomState = getRoomState(roomId);
+        const interviewRole = interviewLive.joinRole(roomId, userId, [
+          ...getAllConnectedClients(roomId, '/js'),
+          ...roomState.pendingClients,
+        ].filter((client) => client.participantId !== participantId && !interviewLive.isInterviewer(roomId, client.userId))
+          .map((client) => client.userId || client.participantId));
+        if (interviewRole === 'full') {
+          socket.emit(ACTIONS.JOIN_ERROR, { message: 'This interview already has a candidate.' });
+          return;
+        }
+        if (interviewRole === 'interviewer' && roomState.leaderParticipantId !== participantId) {
+          roomState.leaderParticipantId = participantId;
+          getAllConnectedClients(roomId, '/js').forEach((client) => {
+            if (userSocketMap[client.socketId]) userSocketMap[client.socketId].isLeader = false;
+          });
+        }
         let clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
         const isReturningLeader = roomState.leaderParticipantId === participantId;
-        const isReturningParticipant = clientsInRoom && clientsInRoom.size > 0 && !isReturningLeader
+        const isReturningParticipant = (interviewRole === 'candidate' || (clientsInRoom && clientsInRoom.size > 0)) && !isReturningLeader
           ? await wasAdmittedBefore(roomId, participantId)
           : false;
         if (!socket.connected) {
@@ -352,7 +373,8 @@ function setupNamespace(namespace) {
         }
         // Look again: someone may have joined while the database answered.
         clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
-        const isFirst = !clientsInRoom || clientsInRoom.size === 0;
+        // The candidate never takes over an empty interview room.
+        const isFirst = (!clientsInRoom || clientsInRoom.size === 0) && interviewRole !== 'candidate';
 
         if (!isFirst && !isReturningLeader && !isReturningParticipant) {
           const alreadyPending = roomState.pendingClients.some((client) => client.participantId === participantId);
@@ -362,6 +384,7 @@ function setupNamespace(namespace) {
               username,
               role,
               participantId,
+              userId: userId || null,
             });
           }
 
@@ -406,6 +429,9 @@ function setupNamespace(namespace) {
           participantId,
         });
       });
+      if (namespace === '/js' && isLeader && roomState.pendingClients.length) {
+        emitJoinRequest(roomId);
+      }
     });
 
     socket.on(ACTIONS.CODE_CHANGE, ({ roomId, code, editorType }) => {
@@ -498,6 +524,15 @@ function setupNamespace(namespace) {
         return;
       }
 
+      if (interviewLive.isInterview(roomId)) {
+        const others = getAllConnectedClients(roomId, '/js')
+          .filter((client) => !interviewLive.isInterviewer(roomId, client.userId))
+          .map((client) => client.userId || client.participantId);
+        if (interviewLive.joinRole(roomId, roomState.pendingClients[pendingIndex].userId, others) === 'full') {
+          return;
+        }
+      }
+
       const [pendingClient] = roomState.pendingClients.splice(pendingIndex, 1);
       const pendingInfo = userSocketMap[pendingClient.socketId];
 
@@ -518,6 +553,9 @@ function setupNamespace(namespace) {
 
       pendingSocket.join(roomId);
       rememberAdmitted(roomId, pendingClient.participantId);
+      if (interviewLive.isInterview(roomId)) {
+        interviewLive.setCandidate(Room, roomId, pendingInfo.userId);
+      }
       io.of('/js').to(pendingClient.socketId).emit(ACTIONS.JOIN_APPROVED, {
         roomId,
       });

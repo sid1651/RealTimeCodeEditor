@@ -521,3 +521,81 @@
   font-size: var(--t-xs);
   font-weight: 600;
 }
+
+/* Candidate: a focused, full-window layout. No room sidebar or top bar —
+   just the editor (and its output) and the problem. */
+.mainWrape.has-interview.interview-candidate,
+.mainWrape.collapsed.has-interview.interview-candidate {
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+
+.mainWrape.has-interview.interview-candidate:has(> .interviewPanel.is-collapsed) {
+  grid-template-columns: minmax(0, 1fr) 56px;
+}
+
+.mainWrape.interview-candidate > .aside,
+.mainWrape.interview-candidate .editorTopbar {
+  display: none;
+}
+
+.interviewGate {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--s-4);
+  background: var(--app-overlay);
+  backdrop-filter: blur(6px);
+}
+
+.interviewGateCard {
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-6);
+  border-radius: var(--r-2xl);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow-raised);
+  color: var(--app-text);
+}
+
+.interviewGateCard h2 {
+  margin: 0;
+  font-family: var(--app-font-display);
+  font-size: var(--t-xl);
+}
+
+.interviewGateCard p {
+  margin: 0;
+  color: var(--app-text-secondary);
+  line-height: 1.5;
+}
+
+.interviewGateCard button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.interviewAlert {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-lg);
+  background: var(--app-warning-soft);
+  color: var(--app-warning);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.interviewGateActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.interviewGateNote {
+  font-size: var(--t-sm);
+}

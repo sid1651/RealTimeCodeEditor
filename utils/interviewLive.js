@@ -3,7 +3,7 @@
 // clock so live code edits from the candidate can be dropped once time is up
 // without a database read per keystroke.
 
-const { isCodeLocked, publicInterview } = require('./interview');
+const { isCodeLocked, isOwner, publicInterview } = require('./interview');
 
 const INTERVIEW_STATE_EVENT = 'interview-state';
 
@@ -71,10 +71,67 @@ const blocksEdit = (roomId, userId, now = Date.now()) => {
   return isCodeLocked({ owner: entry.owner, interview: entry.interview }, userId, now);
 };
 
+const isInterview = (roomId) => Boolean(rooms.get(roomId));
+
+const isInterviewer = (roomId, userId) => {
+  const entry = rooms.get(roomId);
+  return Boolean(entry) && isOwner({ owner: entry.owner }, userId);
+};
+
+// Interviews are one to one. For someone joining an interview room:
+//   'interviewer' – the owner; always the room leader.
+//   'candidate'   – may wait to be admitted (or rejoin if admitted before).
+//   'full'        – someone else is already the candidate.
+// `others` are the user ids of the non-owners already in the room or waiting.
+const joinRole = (roomId, userId, others = []) => {
+  const entry = rooms.get(roomId);
+  if (!entry) return null;
+  if (isOwner({ owner: entry.owner }, userId)) return 'interviewer';
+  const candidate = entry.interview?.candidateUserId;
+  if (candidate) return String(candidate) === String(userId) ? 'candidate' : 'full';
+  const someoneElse = others.some((other) => other && String(other) !== String(userId || ''));
+  return someoneElse ? 'full' : 'candidate';
+};
+
+// Records who the candidate is when the interviewer admits them.
+const setCandidate = async (Room, roomId, userId) => {
+  const entry = rooms.get(roomId);
+  if (!entry || !userId || entry.interview?.candidateUserId) return;
+  entry.interview = { ...entry.interview, candidateUserId: String(userId) };
+  try {
+    await Room.updateOne(
+      { roomId, 'interview.candidateUserId': null },
+      { $set: { 'interview.candidateUserId': String(userId) } },
+    );
+  } catch (error) {
+    console.error(`Failed to save the candidate for ${roomId}:`, error.message);
+  }
+};
+
+// Tells the room (the interviewer's page listens) that the candidate left
+// full screen.
+const INTERVIEW_ALERT_EVENT = 'interview-alert';
+const emitAlert = (roomId, alert) => {
+  ioRef?.of('/js').to(roomId).emit(INTERVIEW_ALERT_EVENT, { roomId, ...alert });
+};
+
 const forget = (roomId) => {
   rooms.delete(roomId);
   clearTimeout(endTimers.get(roomId));
   endTimers.delete(roomId);
 };
 
-module.exports = { INTERVIEW_STATE_EVENT, init, remember, load, blocksEdit, forget };
+module.exports = {
+  INTERVIEW_STATE_EVENT,
+  INTERVIEW_ALERT_EVENT,
+  init,
+  remember,
+  load,
+  blocksEdit,
+  isInterview,
+  isInterviewer,
+  joinRole,
+  setCandidate,
+  emitAlert,
+  forget,
+};
