@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronRight, History, Share2 } from '../icons';
 import PresenceBar from './PresenceBar';
+import { GitHubPushButton } from './GitHubSync';
 
 const EditorTopbar = ({
   roomId,
@@ -13,6 +14,7 @@ const EditorTopbar = ({
   socketRefs,
   selfUsername,
   extraActions = null,
+  roomTitle = '',
   children,
 }) => {
   return (
@@ -28,6 +30,7 @@ const EditorTopbar = ({
       <div className="editorTopbarActions">
         <PresenceBar clients={clients} socketRef={socketRef} socketRefs={socketRefs} selfUsername={selfUsername} />
         {extraActions}
+        <GitHubPushButton roomId={roomId} roomTitle={roomTitle} />
         <button type="button" className="btn-outline editorTopbarBtn" onClick={onOpenHistory} title="Version history">
           <History size={15} /> <span className="editorTopbarLabel">History</span>
         </button>

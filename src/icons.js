@@ -129,3 +129,5 @@ export const Plugs = wrap(P.PlugsConnected);
 export const Key = wrap(P.Key);
 export const Laptop = wrap(P.Laptop);
 export const StopCircle = wrap(P.StopCircle);
+export const GithubLogo = wrap(P.GithubLogo);
+export const GitBranch = wrap(P.GitBranch);
