@@ -32,7 +32,11 @@ const { createAgentHub, AGENT_CLIENT_ID } = require('./agents');
 
 const trimSlash = (value) => value.replace(/\/+$/, '');
 
-const mountMcp = ({ app, io, port, getTemplateCode }) => {
+const passThrough = (req, res, next) => next();
+
+// limiters: from utils/rateLimit.js. Missing ones (as in the tests) let
+// every request through.
+const mountMcp = ({ app, io, port, getTemplateCode, limiters = {} }) => {
   const publicUrl = trimSlash(process.env.PUBLIC_SERVER_URL || `http://localhost:${port}`);
   const appUrl = () => trimSlash(process.env.CLIENT_URL || publicUrl);
   const mcpUrl = new URL('/mcp', publicUrl);
@@ -73,7 +77,8 @@ const mountMcp = ({ app, io, port, getTemplateCode }) => {
   app.options('/mcp', mcpCors);
 
   // Stateless Streamable HTTP: a fresh server + transport per request.
-  app.post('/mcp', mcpCors, bearer, express.json({ limit: '4mb' }), async (req, res) => {
+  // Counted per user, after the token is checked.
+  app.post('/mcp', mcpCors, bearer, limiters.mcp || passThrough, express.json({ limit: '4mb' }), async (req, res) => {
     const server = createMcpServer({ rooms, getTemplateCode, appUrl });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
@@ -191,7 +196,7 @@ const mountMcp = ({ app, io, port, getTemplateCode }) => {
 
   // Mounted by server.js next to the other /api routes, behind the app's CORS.
   // Local Claude Code / Codex helpers (see mcp/agents.js), mounted at /api/agents.
-  const agentHub = createAgentHub({ io, provider, mcpUrl, appUrl });
+  const agentHub = createAgentHub({ io, provider, mcpUrl, appUrl, limiters });
 
   return { apiRouter: api, agentsRouter: agentHub.router };
 };

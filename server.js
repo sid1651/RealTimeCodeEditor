@@ -23,6 +23,9 @@ const { executeCode } = require('./utils/executeCode');
 const previewLogs = require('./mcp/previewLogs');
 const { getTemplateCode, ensureComponentCode } = require('./controllers/roomController');
 const { createRegistryRouter } = require('./routes/registryRoutes');
+const { getAdapterClient, getRedisClient, isRedisEnabled, waitForRedis } = require('./utils/redis');
+const { getRateLimiters } = require('./utils/rateLimit');
+const { createCodeChangeThrottle } = require('./utils/socketThrottle');
 
 const app = express();
 const server = http.createServer(app);
@@ -67,17 +70,52 @@ const corsOptions = {
 // AI clients from any origin and set their own CORS headers.
 const PORT = process.env.SERVER_PORT || process.env.PORT || 5000;
 // Behind a hosting proxy (Render, Vercel…) trust its X-Forwarded-* headers, so
-// rate limits and the MCP connector see the real client IP and HTTPS.
-if (process.env.TRUST_PROXY || process.env.PUBLIC_SERVER_URL?.startsWith('https://')) {
-  app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
+// rate limits and the MCP connector see the real client IP and HTTPS. Render
+// sets RENDER=true; TRUST_PROXY=0 turns this off, another number sets the hops.
+if (process.env.TRUST_PROXY !== undefined && process.env.TRUST_PROXY !== '') {
+  const hops = Number(process.env.TRUST_PROXY);
+  app.set('trust proxy', Number.isFinite(hops) ? hops : 1);
+} else if (process.env.RENDER || process.env.PUBLIC_SERVER_URL?.startsWith('https://')) {
+  app.set('trust proxy', 1);
 }
-const { apiRouter: mcpApiRouter, agentsRouter } = mountMcp({ app, io, port: PORT, getTemplateCode });
+
+// Redis (only when REDIS_URL is set): shares Socket.IO rooms and broadcasts
+// between server instances, and holds the rate-limit counters. The Streams
+// adapter keeps connection state recovery working. Without REDIS_URL the
+// server runs as a single instance with everything in memory.
+const redis = getAdapterClient();
+if (redis) {
+  const { createAdapter } = require('@socket.io/redis-streams-adapter');
+  io.adapter(createAdapter(redis, {
+    streamName: process.env.REDIS_STREAM_NAME || 'kodikos:socket.io',
+    maxLen: Number(process.env.REDIS_STREAM_MAX_LEN) || 10000,
+  }));
+}
+
+const limiters = getRateLimiters();
+
+// OAuth endpoints for MCP clients (registered by mountMcp below).
+app.post(['/register', '/token', '/revoke'], limiters.oauth);
+app.all('/authorize', limiters.oauth);
+
+const { apiRouter: mcpApiRouter, agentsRouter } = mountMcp({ app, io, port: PORT, getTemplateCode, limiters });
 
 app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
 // React Studio rooms can hold whole imported projects (up to ~3 MB of source).
 app.use(express.json({ limit: '8mb' }));
 app.use(express.static('build'));
+
+app.use('/api', limiters.api);
+app.use([
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/google',
+  '/api/auth/github',
+  '/api/auth/verify-registration-otp',
+  '/api/auth/resend-registration-otp',
+  '/api/auth/password',
+], limiters.auth);
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
@@ -94,7 +132,8 @@ app.use('/api/registry', createRegistryRouter({
   siteUrl: process.env.PUBLIC_SITE_URL || 'https://kodikos.onrender.com',
 }));
 
-app.post('/api/execute', async (req, res) => {
+// Code runs cost money on onlinecompiler.io.
+app.post('/api/execute', limiters.execute, limiters.executeDaily, async (req, res) => {
   const { status, body } = await executeCode(req.body || {});
   res.status(status).json(body);
 });
@@ -314,6 +353,9 @@ async function syncRoomActivity(roomId, activeUsers) {
 
 function setupNamespace(namespace) {
   io.of(namespace).on('connection', (socket) => {
+    const codeChangeThrottle = createCodeChangeThrottle();
+    socket.on('disconnect', () => codeChangeThrottle.close());
+
     // A recovered connection keeps its id and rooms, and the missed events
     // are replayed by Socket.IO. Put back who it was and tell the room.
     if (socket.recovered) {
@@ -408,8 +450,11 @@ function setupNamespace(namespace) {
       });
     });
 
-    socket.on(ACTIONS.CODE_CHANGE, ({ roomId, code, editorType }) => {
-      socket.in(roomId).emit(ACTIONS.CODE_CHANGE, { code, editorType });
+    socket.on(ACTIONS.CODE_CHANGE, ({ roomId, code, editorType } = {}) => {
+      if (!roomId) return;
+      codeChangeThrottle.submit(`${roomId}\u0000${editorType}`, () => {
+        socket.in(roomId).emit(ACTIONS.CODE_CHANGE, { code, editorType });
+      });
     });
 
     socket.on(ACTIONS.SYNC_CODE, ({ socketId, code, editorType }) => {
@@ -653,10 +698,19 @@ app.use((req, res) => {
   res.sendFile(path.join(__dirname, 'build', 'index.html'));
 });
 
-connectDB()
+const waitForRedisIfEnabled = () => {
+  if (!isRedisEnabled()) return Promise.resolve();
+  // Start anyway if Redis is slow: the rate limiters let requests through
+  // until it answers, and the adapter catches up once it connects.
+  return Promise.all([waitForRedis(redis), waitForRedis(getRedisClient())]).catch((error) => {
+    console.error(`[redis] ${error.message}; starting without waiting for it.`);
+  });
+};
+
+Promise.all([connectDB(), waitForRedisIfEnabled()])
   .then(() => {
     server.listen(PORT, () => {
-      console.log(`Server is running on port ${PORT}`);
+      console.log(`Server is running on port ${PORT}${isRedisEnabled() ? ' (Redis enabled)' : ''}`);
     });
   })
   .catch((error) => {

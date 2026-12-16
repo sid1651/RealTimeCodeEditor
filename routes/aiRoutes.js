@@ -1,10 +1,12 @@
 const express = require('express');
 const { streamRoomAIChat } = require('../controllers/aiController');
 const { protect } = require('../middleware/authMiddleware');
+const { getRateLimiters } = require('../utils/rateLimit');
 
 const router = express.Router();
 
-router.post('/chat', protect, (req, res, next) => {
+// Limited per user (AI_REQUESTS_PER_MINUTE, default 12), after sign-in.
+router.post('/chat', protect, getRateLimiters().ai, (req, res, next) => {
   streamRoomAIChat(req, res).catch((error) => {
     console.error('[ai:route-error]', error.message);
 

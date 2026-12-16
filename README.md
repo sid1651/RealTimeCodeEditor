@@ -192,6 +192,33 @@ Backend: Render / Railway / AWS / DigitalOcean
 
 Database: MongoDB Atlas
 
+### Redis and rate limits
+
+The server runs without Redis: one instance, with Socket.IO rooms and rate-limit counters in memory. Set `REDIS_URL` to turn Redis on:
+
+- Socket.IO uses the [Redis Streams adapter](https://github.com/socketio/socket.io-redis-streams-adapter), so broadcasts reach people connected to other instances and connection state recovery keeps working.
+- HTTP rate limits are counted in Redis (`rate-limit-redis`), shared by every instance.
+- If Redis goes down, requests are let through without limits and the server keeps running; it reconnects on its own.
+
+Room admission state (leaders, waiting lists) is still kept per instance, so more than one instance also needs sticky sessions; Redis alone does not make that state shared.
+
+HTTP limits (per signed-in user, else per IP; a JSON `429` with a `message` and `retryAfterSeconds` when exceeded):
+
+| Routes | Default limit | Variable |
+| --- | --- | --- |
+| all of `/api` (except `/api/health` and the agent helper's own routes) | 600 / minute | `RATE_LIMIT_API` |
+| `/api/auth` login, register, Google, GitHub, OTP verify/resend, password change | 20 / 15 minutes | `RATE_LIMIT_AUTH` |
+| `/api/execute` (paid code runs) | 20 / minute and 500 / day | `RATE_LIMIT_EXECUTE`, `RATE_LIMIT_EXECUTE_DAILY` |
+| `/api/ai/chat` (in `routes/aiRoutes.js`, which `server.js` does not mount yet) | 12 / minute | `AI_REQUESTS_PER_MINUTE` |
+| `/mcp` (per connected user) | 120 / minute | `RATE_LIMIT_MCP` |
+| OAuth `/register`, `/token`, `/authorize`, `/revoke` | 60 / 15 minutes | `RATE_LIMIT_OAUTH` |
+| `/api/agents/link/start` (helper pairing) | 10 / 15 minutes | `RATE_LIMIT_AGENT_LINK` |
+| `/api/agents/link/poll` | 400 / 15 minutes | `RATE_LIMIT_AGENT_LINK_POLL` |
+| `/api/agents/agent/*` (helper long-poll, status, task events) | 1200 / minute, far above normal use | `RATE_LIMIT_AGENT_HELPER` |
+| `/api/agents/rooms/:roomId/tasks` (create, cancel) | 20 / minute | `RATE_LIMIT_AGENT_TASKS` |
+
+Each socket may relay up to 40 `code-change` events a second (`SOCKET_CODE_CHANGES_PER_SECOND`); past that, only the latest code per editor is sent when the second ends, so nothing is lost. `RATE_LIMIT_DISABLED=true` turns the HTTP limits off. See `.env.example` for every variable.
+
 📜 License
 
 This project is licensed under the MIT License.
