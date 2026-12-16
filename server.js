@@ -29,6 +29,7 @@ const { createRegistryRouter } = require('./routes/registryRoutes');
 const { getAdapterClient, getRedisClient, isRedisEnabled, waitForRedis } = require('./utils/redis');
 const { getRateLimiters } = require('./utils/rateLimit');
 const { createCodeChangeThrottle } = require('./utils/socketThrottle');
+const { registerRoomTests } = require('./utils/roomTests');
 
 const app = express();
 const server = http.createServer(app);
@@ -629,6 +630,18 @@ function setupNamespace(namespace) {
         kind: kind === 'folder' ? 'folder' : 'file',
       });
     });
+
+    if (namespace === '/js') {
+      registerRoomTests(socket, {
+        io,
+        namespace,
+        getInfo: (socketId) => userSocketMap[socketId],
+        isLeader: (client, roomId) => {
+          const info = userSocketMap[client.id];
+          return Boolean(info?.isLeader && roomStateMap[roomId]?.leaderParticipantId === info.participantId);
+        },
+      });
+    }
 
     socket.on('code-output', ({ roomId, ...payload }) => {
       socket.in(roomId).emit('code-output', payload);

@@ -101,4 +101,28 @@ const applyLineEdits = (source = '', edits = []) => {
   return lines.join('\n');
 };
 
-module.exports = { applyLineEdits, getRoomFile, normalizeEditorKey, readCodeRange, readSymbol, searchCode };
+// The room's code as the AI tools see it: the old single-file fields plus,
+// for project rooms (Python, C, C++, React), every text file by its path.
+const roomCodeForAI = (room) => {
+  // Required here so this module stays free of model code for its tests.
+  // eslint-disable-next-line global-require
+  const { isProjectRoom, readRoomFiles, isFolderKey, isDataUrl } = require('./projectFiles');
+  let raw = typeof room?.code?.toObject === 'function' ? room.code.toObject() : (room?.code || {});
+  if (raw instanceof Map) raw = Object.fromEntries(raw);
+  const plain = { ...raw };
+  delete plain.projectFiles;
+  delete plain.reactFiles;
+  const paths = [];
+  if (room && isProjectRoom(room)) {
+    const { files } = readRoomFiles({ language: room.language, code: raw });
+    Object.entries(files).forEach(([path, content]) => {
+      if (paths.length >= 80 || isFolderKey(path) || isDataUrl(content) || typeof content !== 'string') return;
+      if (content.length > 100 * 1024 || plain[path] !== undefined) return;
+      plain[path] = content;
+      paths.push(path);
+    });
+  }
+  return { code: plain, paths };
+};
+
+module.exports = { roomCodeForAI, applyLineEdits, getRoomFile, normalizeEditorKey, readCodeRange, readSymbol, searchCode };

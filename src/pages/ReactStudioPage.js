@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CollaborativeCodeEditor from '../components/CollaborativeCodeEditor';
 import Chat from '../components/Chat';
 import EditorSidebar from '../components/EditorSidebar';
@@ -12,10 +12,13 @@ import { listenForAgentActivity } from '../utils/agentActivity';
 import { emitPeerActivity, listenForPeerActivity } from '../utils/peerActivity';
 import { watchRoomConnection } from '../utils/roomConnection';
 import { initSocketJS, initSocketCSS } from '../socket';
+import TestsPanel from '../components/TestsPanel';
+import useRoomTests from '../hooks/useRoomTests';
+import { starterTestFile } from '../utils/roomTests';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import ACTIONS from '../Actions';
-import { Code2, FolderUp, Save, RotateCcw, UserPlus } from '../icons';
+import { Code2, FolderUp, Save, RotateCcw, ShieldCheck, UserPlus } from '../icons';
 import ProjectFileTree from '../components/ProjectFileTree';
 import {
   deletePathFromFiles,
@@ -1083,6 +1086,38 @@ const ReactStudioPage = () => {
 
   const isLeader = clients.some((client) => client.participantId === participantIdRef.current && client.isLeader);
 
+  // ---------- tests ----------
+  const getLiveFiles = useCallback(() => filesRef.current, []);
+  // The leader applying an AI fix: one file changes, sent to the room like any edit.
+  const applyTestFix = useCallback((path, content) => {
+    unsavedRef.current = true;
+    const next = { ...filesRef.current, [path]: content };
+    filesRef.current = next;
+    setFiles(next);
+    socketReactRef.current?.emit(ACTIONS.CODE_CHANGE, {
+      roomId,
+      code: serializeProjectFiles(next),
+      editorType: PROJECT_EDITOR_TYPE,
+    });
+  }, [roomId]);
+  const roomTests = useRoomTests({
+    roomId,
+    language: 'react',
+    socketRef: socketReactRef,
+    socketsReady,
+    participantId: participantIdRef.current,
+    getFiles: getLiveFiles,
+    applyFile: applyTestFix,
+  });
+  const createStarterTest = () => {
+    const starter = starterTestFile('react', filesRef.current);
+    if (!pathExists(filesRef.current, starter.path)) {
+      commitProjectChange({ ...filesRef.current, [starter.path]: starter.content });
+      tellPeers({ action: 'created', kind: 'file', path: starter.path });
+    }
+    setActivePath(starter.path);
+  };
+
   const handleRoleChange = (targetParticipantId, nextRole) => {
     if (!socketReactRef.current || !isLeader) {
       return;
@@ -1346,7 +1381,17 @@ const ReactStudioPage = () => {
           )}
 
           <div className={`previwcolapsstyle ${Colaps ? 'collapsed' : ''}`}>
-            <PreviewPanelHeader activeTab={activeTab} onTabChange={setActiveTab}>
+            <PreviewPanelHeader
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              extraTabs={[{
+                id: 'tests',
+                label: 'Tests',
+                icon: <ShieldCheck size={14} />,
+                badge: roomTests.last?.total ? String(roomTests.last.failed || roomTests.last.passed) : '',
+                badgeTone: roomTests.last?.failed ? 'fail' : 'pass',
+              }]}
+            >
               <span className="previewPanelHint">Live</span>
             </PreviewPanelHeader>
             {!Colaps && activeTab === 'preview' && (
@@ -1356,6 +1401,16 @@ const ReactStudioPage = () => {
                 className="previewFrame"
                 srcDoc={previewDocument}
                 sandbox="allow-scripts"
+              />
+            )}
+            {!Colaps && activeTab === 'tests' && (
+              <TestsPanel
+                language="react"
+                files={files}
+                tests={roomTests}
+                isSpectator={isSpectator}
+                isLeader={isLeader}
+                onCreateStarter={createStarterTest}
               />
             )}
             {!Colaps && activeTab === 'terminal' && (

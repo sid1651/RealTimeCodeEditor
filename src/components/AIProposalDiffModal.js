@@ -16,6 +16,15 @@ const LANGUAGE_BY_EDITOR = {
   cppInput: 'plaintext',
 };
 
+// Project files are proposals by path ("src/math.py").
+const LANGUAGE_BY_EXTENSION = {
+  py: 'python', c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp', hpp: 'cpp',
+  js: 'javascript', jsx: 'javascript', mjs: 'javascript', ts: 'typescript', tsx: 'typescript', css: 'css', html: 'html', json: 'json',
+};
+const languageFor = (target = '') => LANGUAGE_BY_EDITOR[target]
+  || LANGUAGE_BY_EXTENSION[(target.split('.').pop() || '').toLowerCase()]
+  || 'plaintext';
+
 const AIProposalDiffModal = ({ proposal, canMerge, onClose, onApply, onReject }) => {
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -28,7 +37,7 @@ const AIProposalDiffModal = ({ proposal, canMerge, onClose, onApply, onReject })
   if (!proposal) return null;
 
   const isReady = proposal.status === 'ready';
-  const language = LANGUAGE_BY_EDITOR[proposal.targetEditor] || 'plaintext';
+  const language = languageFor(proposal.targetEditor);
   const modelKey = encodeURIComponent(proposal.id || `${proposal.targetEditor}-proposal`);
 
   return (

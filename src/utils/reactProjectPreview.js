@@ -37,7 +37,8 @@ const escapeJsonForScript = (value) => JSON.stringify(value)
   .replace(LINE_SEPARATOR, '\\u2028')
   .replace(PARAGRAPH_SEPARATOR, '\\u2029');
 
-export const buildProjectPreviewDocument = (files = {}, { background = '#ffffff' } = {}) => {
+// entry and prelude (a script run before the runtime) are used by the test runner.
+export const buildProjectPreviewDocument = (files = {}, { background = '#ffffff', entry, prelude = '' } = {}) => {
   const projectFiles = {};
   Object.entries(files).forEach(([key, value]) => {
     if (!isFolderKey(key)) {
@@ -46,7 +47,7 @@ export const buildProjectPreviewDocument = (files = {}, { background = '#ffffff'
   });
 
   const { head, body } = extractHtmlShell(projectFiles);
-  const payload = escapeJsonForScript({ files: projectFiles, entry: findEntryFile(projectFiles) });
+  const payload = escapeJsonForScript({ files: projectFiles, entry: entry || findEntryFile(projectFiles) });
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -60,6 +61,7 @@ export const buildProjectPreviewDocument = (files = {}, { background = '#ffffff'
   <body>
     ${body}
     <script id="__kodikos_project" type="application/json">${payload}</script>
+    ${prelude ? `<script>${prelude}</script>` : ''}
     <script src="${BABEL_URL}"></script>
     <script>${REACT_PREVIEW_RUNTIME}</script>
   </body>
