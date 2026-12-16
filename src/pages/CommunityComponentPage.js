@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Eye, ExternalLink, Heart, Sparkles } from '../icons';
+import { ArrowLeft, Check, Copy, Eye, ExternalLink, Heart, Sparkles } from '../icons';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -19,6 +19,7 @@ const CommunityComponentPage = () => {
   const [component, setComponent] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLiking, setIsLiking] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const loadComponent = async () => {
@@ -58,6 +59,19 @@ const CommunityComponentPage = () => {
       toast.error(error.response?.data?.message || 'Unable to update component like.');
     } finally {
       setIsLiking(false);
+    }
+  };
+
+  const kodikosCommand = component?.component?.kodikosCommand || '';
+
+  const copyKodikosCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(kodikosCommand);
+      setCopied(true);
+      toast.success('Install command copied.');
+      setTimeout(() => setCopied(false), 1800);
+    } catch (error) {
+      toast.error('Unable to copy. Select the command and copy it instead.');
     }
   };
 
@@ -116,8 +130,32 @@ const CommunityComponentPage = () => {
           </div>
 
           <aside className="communityComponentSpecCard">
-            <strong>Install</strong>
-            <code>{component.component?.installCommand || 'npm install'}</code>
+            <strong>Add to your project</strong>
+            {kodikosCommand ? (
+              <div className="communityInstallRow">
+                <code>{kodikosCommand}</code>
+                <button
+                  type="button"
+                  className="communityInstallCopy"
+                  onClick={copyKodikosCommand}
+                  aria-label="Copy install command"
+                  title="Copy install command"
+                >
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                </button>
+              </div>
+            ) : (
+              <code>Install code coming soon</code>
+            )}
+            {component.component?.code ? (
+              <span>Code: <b>{component.component.code}</b></span>
+            ) : null}
+            {component.component?.installCommand ? (
+              <>
+                <strong>Dependencies</strong>
+                <code>{component.component.installCommand}</code>
+              </>
+            ) : null}
             <span>{getRoomLanguageLabel(component.language)}</span>
           </aside>
         </section>

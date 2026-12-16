@@ -2,6 +2,7 @@ const { v4: uuidV4 } = require('uuid');
 const Room = require('../models/Room');
 const User = require('../models/User');
 const { createNotification, createNotifications } = require('../utils/notificationService');
+const { allocateComponentCode, installCommandFor } = require('../utils/componentRegistry');
 
 const roomTemplates = {
   blank: {
@@ -78,6 +79,8 @@ const formatRoom = (room) => ({
     likedBy: room.community?.likedBy || [],
     component: {
       isListed: Boolean(room.community?.component?.isListed),
+      code: room.community?.component?.code || '',
+      kodikosCommand: room.community?.component?.code ? installCommandFor(room.community.component.code) : '',
       summary: room.community?.component?.summary || '',
       category: room.community?.component?.category || 'ui',
       framework: room.community?.component?.framework || room.language || 'react',
@@ -139,6 +142,8 @@ const formatCommunityComponent = (room, currentUserId = null) => ({
   },
   component: {
     isListed: Boolean(room.community?.component?.isListed),
+    code: room.community?.component?.code || '',
+    kodikosCommand: room.community?.component?.code ? installCommandFor(room.community.component.code) : '',
     summary: room.community?.component?.summary || '',
     category: room.community?.component?.category || 'ui',
     framework: room.community?.component?.framework || room.language || 'react',
@@ -230,6 +235,21 @@ const ensureCommunityDefaults = (room) => {
   room.community.component.docsUrl = room.community.component.docsUrl || '';
   room.community.component.viewCount = room.community.component.viewCount || 0;
   room.community.component.likedBy = Array.isArray(room.community.component.likedBy) ? room.community.component.likedBy : [];
+};
+
+// Gives a listed component its install code once; the code then stays the same.
+const ensureComponentCode = async (room) => {
+  const component = room.community?.component;
+  if (!component?.isListed || component.code) return false;
+  let ownerName = room.owner?.name;
+  if (!ownerName) {
+    const owner = await User.findById(room.owner?._id || room.owner).select('name');
+    ownerName = owner?.name;
+  }
+  component.code = await allocateComponentCode(room.title, ownerName, async (candidate) => Boolean(
+    await Room.exists({ 'community.component.code': candidate, _id: { $ne: room._id } })
+  ));
+  return true;
 };
 
 const isRoomOwner = (room, userId) => room.owner.toString() === userId.toString();
@@ -649,6 +669,7 @@ const updateRoomCommunityComponent = async (req, res) => {
 
     if (room.community.component.isListed) {
       room.privacy = 'shared';
+      await ensureComponentCode(room);
     }
 
     await room.save();
@@ -703,6 +724,20 @@ const getCommunityComponents = async (req, res) => {
       .sort({ 'community.component.publishedAt': -1, updatedAt: -1 })
       .limit(60);
 
+    // Components published before install codes existed get theirs here.
+    await Promise.all(rooms.map(async (room) => {
+      try {
+        if (await ensureComponentCode(room)) {
+          await Room.updateOne(
+            { _id: room._id, 'community.component.code': { $exists: false } },
+            { $set: { 'community.component.code': room.community.component.code } }
+          );
+        }
+      } catch (error) {
+        room.community.component.code = undefined; // taken meanwhile; the next read retries
+      }
+    }));
+
     const currentUserId = getRequestUserId(req);
 
     return res.status(200).json({
@@ -723,6 +758,7 @@ const getCommunityComponentDetail = async (req, res) => {
     }
 
     ensureCommunityDefaults(room);
+    await ensureComponentCode(room);
     room.community.component.viewCount = (room.community.component.viewCount || 0) + 1;
     await room.save();
 
@@ -1238,6 +1274,7 @@ const deleteRoom = async (req, res) => {
 };
 
 module.exports = {
+  ensureComponentCode,
   getTemplateCode,
   createRoom,
   getUserRooms,

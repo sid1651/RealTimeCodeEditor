@@ -1,0 +1,33 @@
+{
+  "name": "kodikos",
+  "version": "0.1.0",
+  "description": "Add Kodikos Community components to your project: npx kodikos add <name>/<author>",
+  "bin": {
+    "kodikos": "bin/kodikos.js"
+  },
+  "main": "lib/cli.js",
+  "files": [
+    "bin",
+    "lib",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "kodikos",
+    "components",
+    "cli",
+    "react",
+    "ui"
+  ],
+  "homepage": "https://kodikos.onrender.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sid1651/RealTimeCodeEditor.git",
+    "directory": "packages/kodikos"
+  },
+  "author": "sid1651",
+  "license": "MIT"
+}

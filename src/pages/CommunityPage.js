@@ -433,7 +433,9 @@ const CommunityPage = () => {
           : room
       )));
 
-      toast.success(data.message || 'Component published.');
+      toast.success(data.component?.component?.code
+        ? `Component published. Install it with: npx kodikos add ${data.component.component.code}`
+        : (data.message || 'Component published.'), { duration: 6000 });
       setIsSubmitModalOpen(false);
       setActiveView('components');
     } catch (error) {
@@ -721,6 +723,9 @@ const CommunityPage = () => {
                       </div>
 
                       <div className="communityComponentMetaPills">
+                        {component.component?.code ? (
+                          <span title={component.component.kodikosCommand}>{component.component.code}</span>
+                        ) : null}
                         <span>{component.component?.difficulty || 'starter'}</span>
                         {(component.component?.dependencies || []).slice(0, 2).map((dependency) => (
                           <span key={`${component.roomId}-${dependency}`}>{dependency}</span>

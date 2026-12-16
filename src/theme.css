@@ -1935,6 +1935,41 @@ textarea {
   color: var(--app-text);
 }
 
+.communityInstallRow {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.communityInstallRow code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.communityInstallCopy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-sm, 6px);
+  background: var(--app-surface-muted);
+  color: var(--app-text);
+  cursor: pointer;
+}
+
+.communityInstallCopy:hover {
+  background: var(--app-surface-raised);
+}
+
+.communityComponentSpecCard span b {
+  color: var(--app-text);
+  font-weight: 600;
+}
+
 .communityProjectStage {
   margin-top: 10px;
 }

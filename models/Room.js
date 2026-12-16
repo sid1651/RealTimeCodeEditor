@@ -107,6 +107,14 @@ const communitySchema = new mongoose.Schema(
         type: Boolean,
         default: false,
       },
+      // Install code for `npx kodikos add <code>`, e.g. "dashboard/siddhu".
+      // Given on first publish and kept after that. Unset until then.
+      code: {
+        type: String,
+        trim: true,
+        lowercase: true,
+        maxlength: 100,
+      },
       summary: {
         type: String,
         trim: true,
@@ -360,6 +368,11 @@ const roomSchema = new mongoose.Schema(
   {
     timestamps: true,
   }
+);
+
+roomSchema.index(
+  { 'community.component.code': 1 },
+  { unique: true, partialFilterExpression: { 'community.component.code': { $type: 'string' } } }
 );
 
 module.exports = mongoose.model('Room', roomSchema);

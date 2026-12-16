@@ -21,7 +21,8 @@ const ACTIONS = require('./src/Actions');
 const { mountMcp } = require('./mcp');
 const { executeCode } = require('./utils/executeCode');
 const previewLogs = require('./mcp/previewLogs');
-const { getTemplateCode } = require('./controllers/roomController');
+const { getTemplateCode, ensureComponentCode } = require('./controllers/roomController');
+const { createRegistryRouter } = require('./routes/registryRoutes');
 
 const app = express();
 const server = http.createServer(app);
@@ -87,6 +88,11 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/mcp', mcpApiRouter);
 app.use('/api/agents', agentsRouter);
+app.use('/api/registry', createRegistryRouter({
+  Room,
+  ensureComponentCode,
+  siteUrl: process.env.PUBLIC_SITE_URL || 'https://kodikos.onrender.com',
+}));
 
 app.post('/api/execute', async (req, res) => {
   const { status, body } = await executeCode(req.body || {});
