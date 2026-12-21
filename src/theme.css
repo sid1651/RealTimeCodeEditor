@@ -1884,7 +1884,7 @@ textarea {
 
 .communityProjectHero,
 .communityComponentDetailHero {
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 0.32fr);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.4fr);
   gap: 14px;
   margin-top: 12px;
   padding: 0 0 12px;
@@ -1935,17 +1935,22 @@ textarea {
   color: var(--app-text);
 }
 
+.communityComponentSpecCard {
+  min-width: 0;
+}
+
 .communityInstallRow {
   display: flex;
   align-items: stretch;
   gap: 6px;
+  min-width: 0;
 }
 
 .communityInstallRow code {
   flex: 1;
   min-width: 0;
-  overflow-x: auto;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   user-select: all;
 }
 

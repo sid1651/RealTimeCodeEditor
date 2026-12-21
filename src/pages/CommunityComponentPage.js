@@ -65,8 +65,26 @@ const CommunityComponentPage = () => {
   const kodikosCommand = component?.component?.kodikosCommand || '';
 
   const copyKodikosCommand = async () => {
+    // Falls back to a hidden textarea where the Clipboard API is blocked.
+    const copyWithTextarea = () => {
+      const area = document.createElement('textarea');
+      area.value = kodikosCommand;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(area);
+      if (!ok) throw new Error('copy failed');
+    };
+
     try {
-      await navigator.clipboard.writeText(kodikosCommand);
+      try {
+        await navigator.clipboard.writeText(kodikosCommand);
+      } catch (clipboardError) {
+        copyWithTextarea();
+      }
       setCopied(true);
       toast.success('Install command copied.');
       setTimeout(() => setCopied(false), 1800);
