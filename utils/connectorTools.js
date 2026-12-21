@@ -95,11 +95,16 @@ const pickTools = (tools, prompt, max) => {
 // Composio's search finds tools but does not order them by relevance. Rank
 // by the asked words found in the tool name (most), then its description;
 // tools Composio marks "important" break ties.
+// Tools Composio has replaced say so at the start of their description.
+const isDeprecated = (item) => /^\s*deprecated\b/i.test(item.description || '');
+
 const rankTools = (tools, query) => {
   const asked = new Set(wordsOf(query || ''));
-  if (!asked.size) return tools;
   return tools
     .map((item, index) => {
+      // Replaced tools always go last.
+      if (isDeprecated(item)) return { item, score: -1000, index };
+      if (!asked.size) return { item, score: 0, index };
       const slugWords = new Set(wordsOf(item.slug.replace(/_/g, ' ')));
       const descriptionWords = new Set(wordsOf(item.description || '').slice(0, 40));
       let score = 0;

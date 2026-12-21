@@ -164,3 +164,13 @@ test('rankTools puts the closest tool name first', () => {
   assert.equal(rankTools(tools, 'list pull requests')[0].slug, 'GITHUB_LIST_PULL_REQUESTS');
   assert.equal(rankTools(tools, '').length, 3);
 });
+
+test('rankTools puts deprecated tools last, with or without a search', () => {
+  const { rankTools } = require('../utils/connectorTools');
+  const tools = [
+    { slug: 'GITHUB_OLD_LIST', description: 'Deprecated: use list instead.' },
+    { slug: 'GITHUB_LIST', description: 'Lists things' },
+  ];
+  assert.deepEqual(rankTools(tools, '').map((item) => item.slug), ['GITHUB_LIST', 'GITHUB_OLD_LIST']);
+  assert.deepEqual(rankTools(tools, 'old list').map((item) => item.slug), ['GITHUB_LIST', 'GITHUB_OLD_LIST']);
+});

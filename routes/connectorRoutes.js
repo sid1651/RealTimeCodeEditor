@@ -161,8 +161,8 @@ const createConnectorRouter = ({
     const cursor = typeof req.query.cursor === 'string' ? req.query.cursor.slice(0, 200) : '';
     const key = JSON.stringify({ toolkit, search: search.toLowerCase(), cursor });
     const page = await cached(`tools:${key}`, () => client.searchTools({ toolkits: [toolkit], search, cursor, limit: search ? 50 : 30 }));
-    // The first page of a search is ranked by how well each tool matches.
-    const items = search && !cursor ? rankTools(page.items, search) : page.items;
+    // Each page is ranked by how well each tool matches; replaced tools go last.
+    const items = rankTools(page.items, search);
     res.json({ items: items.map((item) => describeTool(item)), nextCursor: page.nextCursor, total: page.total });
   }));
 

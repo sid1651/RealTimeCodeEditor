@@ -228,8 +228,9 @@ const ConnectorsPage = () => {
               <p className="dashboardEyebrow">Connectors</p>
               <h1>Connect your apps</h1>
               <p>
-                Sign in to GitHub, Gmail, Notion, Slack and more. In a room, mention a connected app and Kódikos AI can
-                use it for you: “open a GitHub issue for this bug”, “email this snippet to Sam”.
+                Sign in to GitHub, Gmail, Notion, Slack and more. Click Tools on a connected app to run any of its
+                tools yourself, or ask Kódikos AI in a room's Connectors tab: “open a GitHub issue for this bug”.
+                Anything that changes data waits for your approval.
               </p>
             </div>
             <span className="connectorsHeadIcon" aria-hidden="true"><Plugs size={26} /></span>
