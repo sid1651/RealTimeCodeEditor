@@ -4,6 +4,12 @@ import { ArrowLeft, Loader2, Search, X } from '../icons';
 import { getAppTool, getAppTools, runAppTool } from '../utils/connectorsApi';
 import ConnectorToolForm, { KindBadge } from './ConnectorToolForm';
 
+// A long result comes back cut to a string; show that text as it is
+// instead of as one escaped JSON line.
+const formatResult = (data) => (
+  data?.truncated && typeof data.preview === 'string' ? data.preview : JSON.stringify(data, null, 2)
+);
+
 const messageOf = (error, fallback) => error?.response?.data?.message || fallback;
 
 // "GITHUB_CREATE_AN_ISSUE" → "Create an issue"
@@ -121,7 +127,8 @@ const ConnectorToolsBrowser = ({ app, onClose }) => {
                 {result ? (
                   <div className={`connectorToolResult ${result.ok ? 'ok' : 'failed'}`}>
                     <strong>{result.ok ? 'Done' : 'Failed'}</strong>
-                    <pre>{result.ok ? JSON.stringify(result.data, null, 2) : result.error}</pre>
+                    {result.ok && result.data?.truncated ? <small>The result was long, so only the start is shown.</small> : null}
+                    <pre>{result.ok ? formatResult(result.data) : result.error}</pre>
                   </div>
                 ) : null}
               </>

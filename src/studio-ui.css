@@ -3456,3 +3456,4 @@ select {
 .connectorActionStatus.ok { color: var(--hue-green); }
 .connectorActionStatus.ok a { color: var(--app-accent-text); }
 .connectorActionStatus.failed { color: var(--app-danger); }
+.connectorToolResult small { font-size: var(--t-xs); color: var(--app-text-tertiary); }

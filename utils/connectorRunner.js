@@ -11,7 +11,10 @@ const crypto = require('crypto');
 const TOOL_TTL_MS = 30 * 60 * 1000;
 const ACTION_TTL_MS = 15 * 60 * 1000;
 const MAX_PENDING_PER_USER = 20;
+// What the AI reads back from a tool (it shares the model's context).
 const MAX_RESULT_CHARACTERS = 6000;
+// What a person sees on screen after running or approving a tool.
+const MAX_SHOWN_CHARACTERS = 200000;
 const TOOL_SLUG_PATTERN = /^[A-Z0-9][A-Z0-9_]{1,119}$/;
 
 // read: only reads. destructive: deletes or overwrites. write: anything else
@@ -62,10 +65,10 @@ const checkArgs = (tool, args) => {
   return { args: clean, missing };
 };
 
-const truncate = (value) => {
+const truncate = (value, limit = MAX_RESULT_CHARACTERS) => {
   const text = JSON.stringify(value ?? null);
-  if (text.length <= MAX_RESULT_CHARACTERS) return value;
-  return { truncated: true, preview: text.slice(0, MAX_RESULT_CHARACTERS) };
+  if (text.length <= limit) return value;
+  return { truncated: true, preview: text.slice(0, limit) };
 };
 
 class RunnerError extends Error {
@@ -105,11 +108,11 @@ const createConnectorRunner = ({ now = () => Date.now(), newId = () => crypto.ra
     return found;
   };
 
-  const execute = async (client, { userId, tool, connectionId, args }) => {
+  const execute = async (client, { userId, tool, connectionId, args, limit }) => {
     try {
       const result = await client.executeTool(tool.slug, { userId, connectedAccountId: connectionId, args });
       return result.successful
-        ? { ok: true, data: truncate(result.data) }
+        ? { ok: true, data: truncate(result.data, limit) }
         : { ok: false, error: `${result.error || 'The app returned an error.'}`.slice(0, 600) };
     } catch (error) {
       console.error('[connectors:run]', tool.slug, error.message);
@@ -148,7 +151,7 @@ const createConnectorRunner = ({ now = () => Date.now(), newId = () => crypto.ra
       if (kind === 'destructive' && !confirmed) {
         throw new RunnerError('This tool can delete or overwrite data. Confirm to run it.', 428);
       }
-      return { status: 'done', kind, ...(await execute(client, { userId, tool, connectionId: connection.id, args: checked.args })) };
+      return { status: 'done', kind, ...(await execute(client, { userId, tool, connectionId: connection.id, args: checked.args, limit: MAX_SHOWN_CHARACTERS })) };
     }
 
     if (kind === 'read') {
@@ -184,7 +187,7 @@ const createConnectorRunner = ({ now = () => Date.now(), newId = () => crypto.ra
 
   const approve = async ({ client, userId, id }) => {
     const action = takeAction(id, userId);
-    const result = await execute(client, { userId, tool: action.tool, connectionId: action.connectionId, args: action.args });
+    const result = await execute(client, { userId, tool: action.tool, connectionId: action.connectionId, args: action.args, limit: MAX_SHOWN_CHARACTERS });
     return { status: 'done', action: publicAction(action), ...result };
   };
 
