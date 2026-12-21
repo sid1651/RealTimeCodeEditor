@@ -107,11 +107,13 @@ const RoomAgentPanel = ({ roomId, socketRef, username }) => {
   const [agents, setAgents] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [choice, setChoice] = useState('');
+  const pickedRef = useRef(false); // true once the person chooses an agent themselves
   const [prompt, setPrompt] = useState('');
   const [sending, setSending] = useState(false);
   const feedRef = useRef(null);
 
-  const options = useMemo(() => agents.flatMap((agent) => (
+  // Your own computers come first, so a task goes to your agent unless you pick another.
+  const options = useMemo(() => [...agents].sort((a, b) => Number(Boolean(b.mine)) - Number(Boolean(a.mine))).flatMap((agent) => (
     ['claude', 'codex']
       .filter((tool) => agent.enabled?.[tool] && agent.tools?.[tool]?.installed && agent.tools?.[tool]?.loggedIn)
       .map((tool) => ({
@@ -143,8 +145,10 @@ const RoomAgentPanel = ({ roomId, socketRef, username }) => {
   }, [load, open]);
 
   useEffect(() => {
-    if (!choice && options.length) setChoice(options[0].value);
-    if (choice && options.length && !options.some((option) => option.value === choice)) setChoice(options[0].value);
+    if (!options.length) return;
+    const stillListed = options.some((option) => option.value === choice);
+    // Until the person picks one, follow the top of the list (their own agent once it shows up).
+    if (!stillListed || (!pickedRef.current && choice !== options[0].value)) setChoice(options[0].value);
   }, [choice, options]);
 
   // Live task updates from the room socket (attach once the socket exists).
@@ -242,7 +246,7 @@ const RoomAgentPanel = ({ roomId, socketRef, username }) => {
 
       {options.length ? (
         <form className="agentComposer" onSubmit={send}>
-          <select value={choice} onChange={(event) => setChoice(event.target.value)} aria-label="Agent">
+          <select value={choice} onChange={(event) => { pickedRef.current = true; setChoice(event.target.value); }} aria-label="Agent">
             {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
           <div className="agentComposerBox">
