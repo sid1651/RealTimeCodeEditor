@@ -7,12 +7,46 @@ import { getApiBaseUrl } from '../utils/api';
 import { getStoredToken } from '../utils/auth';
 import { getConnections, isNotConfigured } from '../utils/connectorsApi';
 import MessageResponse from './ai-elements/MessageResponse';
+import ConnectorActionCard from './ConnectorActionCard';
 
 // "used GITHUB_CREATE_AN_ISSUE" → "Create an issue" (GitHub)
 const describeTool = (name = '') => {
   const [app, ...rest] = name.split('_');
   const action = rest.join(' ').toLowerCase();
   return { app: app.toLowerCase(), action: action ? action.charAt(0).toUpperCase() + action.slice(1) : name };
+};
+
+// What a tool step in the chat shows: a chip, or an approval card.
+const ToolStep = ({ part }) => {
+  const name = part.type.slice(5);
+  const done = part.state === 'output-available';
+  const output = done ? part.output : null;
+
+  if (output?.status === 'needs_approval' && output.action) {
+    return <ConnectorActionCard action={output.action} />;
+  }
+
+  let label;
+  let app = '';
+  if (name === 'findAppTools') {
+    label = `Searched ${part.input?.app || 'app'} tools${part.input?.query ? ` for “${part.input.query}”` : ''}`;
+  } else if (name === 'getAppToolDetails') {
+    ({ action: label, app } = describeTool(part.input?.toolSlug || 'tool details'));
+    label = `Read ${label}`;
+  } else if (name === 'runAppTool') {
+    ({ action: label, app } = describeTool(part.input?.toolSlug || 'tool'));
+  } else if (/^[A-Z0-9]+_/.test(name)) {
+    ({ action: label, app } = describeTool(name));
+  } else {
+    return null;
+  }
+  const failed = done && output && output.ok === false;
+  return (
+    <span className={`roomAppToolChip${failed ? ' failed' : ''}`} title={failed ? output.error : undefined}>
+      {done ? <Check size={12} /> : <Loader2 size={12} className="spin" />}
+      {failed ? 'Failed: ' : ''}{label}{app ? <em> · {app}</em> : null}
+    </span>
+  );
 };
 
 const AppRow = ({ app, connections }) => {
@@ -83,6 +117,7 @@ const RoomConnectorsTab = ({ roomId }) => {
           parts: (message.parts || []).filter((part) => part.type === 'text' && part.text),
         })).filter((message) => message.parts.length),
         context: {},
+        mode: 'apps',
       },
     }),
   }), [roomId]);
@@ -150,17 +185,7 @@ const RoomConnectorsTab = ({ roomId }) => {
                   ? <p key={index}>{part.text}</p>
                   : <MessageResponse key={index}>{part.text}</MessageResponse>;
               }
-              if (part.type?.startsWith('tool-') && /^tool-[A-Z0-9]+_/.test(part.type)) {
-                const { app, action } = describeTool(part.type.slice(5));
-                const done = part.state === 'output-available';
-                const failed = done && part.output && part.output.ok === false;
-                return (
-                  <span key={index} className={`roomAppToolChip${failed ? ' failed' : ''}`}>
-                    {done ? <Check size={12} /> : <Loader2 size={12} className="spin" />}
-                    {failed ? 'Failed: ' : ''}{action} <em>· {app}</em>
-                  </span>
-                );
-              }
+              if (part.type?.startsWith('tool-')) return <ToolStep key={index} part={part} />;
               return null;
             })}
           </article>
@@ -177,7 +202,7 @@ const RoomConnectorsTab = ({ roomId }) => {
               if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) send(event);
             }}
             placeholder={readyApps.length
-              ? `Ask Kódikos AI to use ${readyApps.slice(0, 2).map(({ app }) => app.name).join(' or ')}, e.g. “List my open GitHub pull requests”`
+              ? `Ask Kódikos AI to use ${readyApps.slice(0, 2).map(({ app }) => app.name).join(' or ')}, e.g. “List my open pull requests” or “Open an issue for this bug”`
               : 'Connect an app first, then ask Kódikos AI to use it'}
             rows={3}
             disabled={!readyApps.length}
@@ -186,7 +211,7 @@ const RoomConnectorsTab = ({ roomId }) => {
             {busy ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
           </button>
         </div>
-        <span className="agentComposerHint">⌘ Enter to send · name the app in your message · runs on your own accounts, visible only to you</span>
+        <span className="agentComposerHint">⌘ Enter to send · every tool of your connected apps · changes wait for your approval · visible only to you</span>
       </form>
     </>
   );

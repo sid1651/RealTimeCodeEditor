@@ -223,38 +223,45 @@ test('cleanSchema keeps typed properties and drops unsupported keys', () => {
   });
 });
 
-test('connected-app tools are offered only for named, connected, allowed apps', async () => {
+test('the code chat offers app tools only when the message names a connected app', async () => {
   const executed = [];
   const listToolsCalls = [];
   const client = {
-    listConnections: async (userId, { toolkits }) => [
+    listConnections: async () => [
       { id: 'ca_gh', toolkit: 'github', status: 'ACTIVE' },
       { id: 'ca_pending', toolkit: 'gmail', status: 'INITIATED' },
-    ].filter((item) => toolkits.includes(item.toolkit)),
+    ],
     listTools: async ({ toolkit }) => {
       listToolsCalls.push(toolkit);
       return Array.from({ length: 6 }, (_, i) => ({
         slug: `${toolkit.toUpperCase()}_TOOL_${i}`,
         description: `tool ${i}`,
         inputSchema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] },
+        tags: ['readOnlyHint'],
       }));
     },
+    getTool: async (slug) => ({ slug, name: slug, toolkit: 'github', tags: ['readOnlyHint'], inputSchema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] } }),
     executeTool: async (slug, args) => { executed.push([slug, args]); return { successful: true, data: { url: 'https://github.com/x/y/issues/1' } }; },
   };
   const { buildConnectorTools } = createConnectorToolkit();
 
   const none = await buildConnectorTools({ client, userId: 'u1', prompt: 'refactor this function' });
-  assert.deepEqual(none, { tools: {}, apps: [] });
+  assert.deepEqual(none, { tools: {}, apps: [], named: [] });
 
   const pendingOnly = await buildConnectorTools({ client, userId: 'u1', prompt: 'email Sam' });
   assert.deepEqual(pendingOnly.apps, []);
 
   const { tools, apps } = await buildConnectorTools({ client, userId: 'u1', prompt: 'Create a GitHub issue for this bug' });
   assert.deepEqual(apps, ['github']);
-  assert.equal(Object.keys(tools).length, 4, 'capped per app');
+  assert.ok(tools.findAppTools && tools.getAppToolDetails && tools.runAppTool, 'search, details and run are offered');
+  assert.equal(Object.keys(tools).filter((name) => name.startsWith('GITHUB_')).length, 4, 'direct tools capped per app');
   const result = await tools.GITHUB_TOOL_0.execute({ title: 'Bug' }, { toolCallId: 't1', messages: [] });
   assert.deepEqual(result, { ok: true, data: { url: 'https://github.com/x/y/issues/1' } });
   assert.deepEqual(executed[0], ['GITHUB_TOOL_0', { userId: 'u1', connectedAccountId: 'ca_gh', args: { title: 'Bug' } }]);
+
+  // The Connectors tab gets the app tools without naming an app.
+  const appsMode = await buildConnectorTools({ client, userId: 'u1', prompt: 'what can you do', mode: 'apps' });
+  assert.ok(appsMode.tools.runAppTool);
 
   // Tool lists are cached per app.
   await buildConnectorTools({ client, userId: 'u1', prompt: 'list my github repos' });
@@ -264,12 +271,13 @@ test('connected-app tools are offered only for named, connected, allowed apps', 
 test('a failing app tool reports an error to the model instead of throwing', async () => {
   const client = {
     listConnections: async () => [{ id: 'ca', toolkit: 'slack', status: 'ACTIVE' }],
-    listTools: async () => [{ slug: 'SLACK_SEND', description: 'send', inputSchema: {} }],
+    listTools: async () => [{ slug: 'SLACK_LIST', description: 'list', inputSchema: {}, tags: ['readOnlyHint'] }],
+    getTool: async (slug) => ({ slug, toolkit: 'slack', tags: ['readOnlyHint'], inputSchema: {} }),
     executeTool: async () => { throw new Error('network down'); },
   };
   const { buildConnectorTools } = createConnectorToolkit();
-  const { tools } = await buildConnectorTools({ client, userId: 'u1', prompt: 'post this to slack' });
-  const result = await tools.SLACK_SEND.execute({}, { toolCallId: 't', messages: [] });
+  const { tools } = await buildConnectorTools({ client, userId: 'u1', prompt: 'list my slack channels' });
+  const result = await tools.SLACK_LIST.execute({}, { toolCallId: 't', messages: [] });
   assert.equal(result.ok, false);
   assert.doesNotMatch(result.error, /network down/);
 });

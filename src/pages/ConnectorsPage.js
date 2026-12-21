@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import WorkspaceLayout from '../components/WorkspaceLayout';
+import ConnectorToolsBrowser from '../components/ConnectorToolsBrowser';
 import { Check, Loader2, Plugs, Search, Sparkles } from '../icons';
 import {
   getConnections,
@@ -20,7 +21,7 @@ const AppLogo = ({ app }) => {
   return <span className="connectorLogo connectorLogo--fallback">{(app.name || app.slug || '?')[0].toUpperCase()}</span>;
 };
 
-const ConnectorCard = ({ app, connections, busy, onConnect, onDisconnect }) => {
+const ConnectorCard = ({ app, connections, busy, onConnect, onDisconnect, onOpenTools }) => {
   const active = connections.filter((item) => item.status === 'ACTIVE');
   const pending = connections.filter((item) => item.status !== 'ACTIVE');
   const installed = active.length > 0;
@@ -45,7 +46,9 @@ const ConnectorCard = ({ app, connections, busy, onConnect, onDisconnect }) => {
           <div className="connectorActions">
             {!installed ? (
               <button type="button" className="btn-primary" disabled={busy} onClick={() => onConnect(app)}>Retry</button>
-            ) : null}
+            ) : (
+              <button type="button" className="btn-primary" onClick={() => onOpenTools(app)}>Tools</button>
+            )}
             <button
               type="button"
               className="btn-outline"
@@ -75,6 +78,7 @@ const ConnectorsPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [view, setView] = useState('all');
+  const [toolsApp, setToolsApp] = useState(null);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
@@ -292,6 +296,7 @@ const ConnectorsPage = () => {
                       busy={busySlug === app.slug}
                       onConnect={connect}
                       onDisconnect={disconnect}
+                      onOpenTools={setToolsApp}
                     />
                   ))}
                 </div>
@@ -314,6 +319,7 @@ const ConnectorsPage = () => {
           )}
         </div>
       </div>
+      {toolsApp ? <ConnectorToolsBrowser app={toolsApp} onClose={() => setToolsApp(null)} /> : null}
     </WorkspaceLayout>
   );
 };

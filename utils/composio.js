@@ -168,19 +168,38 @@ const createComposioClient = ({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl = 
 
   const deleteConnection = (id) => request('DELETE', `/connected_accounts/${encodeURIComponent(id)}`);
 
+  const simplifyTool = (item = {}, toolkit = '') => ({
+    slug: item.slug,
+    name: item.name || item.slug,
+    description: item.description || item.human_description || '',
+    toolkit: item.toolkit?.slug || toolkit,
+    inputSchema: item.input_parameters || { type: 'object', properties: {} },
+    tags: Array.isArray(item.tags) ? item.tags : [],
+  });
+
   const listTools = async ({ toolkit, important = true, limit = 50 } = {}) => {
     const data = await request('GET', '/tools', {
       query: { toolkit_slug: toolkit, important: important ? 'true' : undefined, limit },
     });
-    return (data?.items || []).map((item) => ({
-      slug: item.slug,
-      name: item.name || item.slug,
-      description: item.description || item.human_description || '',
-      toolkit: item.toolkit?.slug || toolkit,
-      inputSchema: item.input_parameters || { type: 'object', properties: {} },
-      tags: Array.isArray(item.tags) ? item.tags : [],
-    })).filter((item) => item.slug);
+    return (data?.items || []).map((item) => simplifyTool(item, toolkit)).filter((item) => item.slug);
   };
+
+  // Every tool of one or more apps, searched by words and paged. Always pass
+  // toolkits: a search across all of Composio's apps returns noise.
+  const searchTools = async ({ toolkits = [], search, cursor, limit = 20 } = {}) => {
+    const list = (Array.isArray(toolkits) ? toolkits : [toolkits]).filter(Boolean);
+    if (!list.length) return { items: [], nextCursor: null, total: 0 };
+    const data = await request('GET', '/tools', {
+      query: { toolkit_slug: list.join(','), search: search || undefined, cursor: cursor || undefined, limit },
+    });
+    return {
+      items: (data?.items || []).map((item) => simplifyTool(item, list[0])).filter((item) => item.slug),
+      nextCursor: data?.next_cursor || null,
+      total: Number(data?.total_items) || 0,
+    };
+  };
+
+  const getTool = async (slug) => simplifyTool(await request('GET', `/tools/${encodeURIComponent(slug)}`));
 
   const executeTool = async (toolSlug, { userId, connectedAccountId, args }) => {
     const data = await request('POST', `/tools/execute/${encodeURIComponent(toolSlug)}`, {
@@ -218,6 +237,8 @@ const createComposioClient = ({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl = 
     listConnections,
     deleteConnection,
     listTools,
+    searchTools,
+    getTool,
     executeTool,
   };
 };

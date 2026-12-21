@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ConnectorActionCard from './ConnectorActionCard';
 import {
   Bot,
   Braces,
@@ -217,7 +218,11 @@ const AIAssistantSidebar = ({
               </div>
             ) : messages.map((message) => {
               const textParts = (message.parts || []).filter((part) => part.type === 'text');
-              if (!textParts.length) return null;
+              // App actions (from connected apps) waiting for approval.
+              const actions = (message.parts || [])
+                .filter((part) => part.type?.startsWith('tool-') && part.output?.status === 'needs_approval' && part.output.action)
+                .map((part) => part.output.action);
+              if (!textParts.length && !actions.length) return null;
 
               return (
                 <article className={`aiAssistantMessage ${message.role === 'user' ? 'user' : 'assistant'}`} key={message.id}>
@@ -227,6 +232,7 @@ const AIAssistantSidebar = ({
                       ? <MessageResponse key={`${message.id}-${index}`}>{part.text}</MessageResponse>
                       : <p key={`${message.id}-${index}`}>{part.text}</p>
                   ))}
+                  {actions.map((action) => <ConnectorActionCard key={action.id} action={action} />)}
                 </article>
               );
             })}
