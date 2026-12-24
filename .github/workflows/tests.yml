@@ -1,0 +1,46 @@
+# Runs on every push and pull request: the server tests, the page tests and a
+# production build, on the same Node version the live server uses (.nvmrc).
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:server
+
+  pages:
+    name: Page tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --watchAll=false
+      # CI=false: a dependency's missing source map is only a warning.
+      - run: npm run build
+        env:
+          CI: 'false'
+          GENERATE_SOURCEMAP: 'false'

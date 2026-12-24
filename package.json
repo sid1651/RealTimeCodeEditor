@@ -58,6 +58,7 @@
     "client": "react-scripts start",
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "test": "react-scripts test",
+    "test:server": "node --test test/*.test.js",
     "eject": "react-scripts eject"
   },
   "eslintConfig": {
