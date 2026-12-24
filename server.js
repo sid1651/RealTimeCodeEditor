@@ -33,6 +33,7 @@ const { mountStaticSite } = require('./utils/staticSite');
 const { getRateLimiters } = require('./utils/rateLimit');
 const { createCodeChangeThrottle } = require('./utils/socketThrottle');
 const { registerRoomTests } = require('./utils/roomTests');
+const { createLiveDocs } = require('./utils/liveDocs');
 const { createInterviewCalls } = require('./utils/interviewCalls');
 
 const app = express();
@@ -106,7 +107,15 @@ const limiters = getRateLimiters();
 app.post(['/register', '/token', '/revoke'], limiters.oauth);
 app.all('/authorize', limiters.oauth);
 
-const { apiRouter: mcpApiRouter, agentsRouter } = mountMcp({ app, io, port: PORT, getTemplateCode, limiters });
+// Shared documents of the files open in editors (see utils/liveDocs.js).
+const liveDocs = createLiveDocs({
+  io,
+  canEdit: (socket, roomId) => {
+    const info = userSocketMap[socket.id];
+    return Boolean(info) && info.role !== 'spectator' && !interviewLive.blocksEdit(roomId, info.userId);
+  },
+});
+const { apiRouter: mcpApiRouter, agentsRouter } = mountMcp({ app, io, liveDocs, port: PORT, getTemplateCode, limiters });
 
 app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
@@ -492,17 +501,29 @@ function setupNamespace(namespace) {
       }
     });
 
-    socket.on(ACTIONS.CODE_CHANGE, ({ roomId, code, editorType } = {}) => {
+    socket.on(ACTIONS.CODE_CHANGE, ({ roomId, code, editorType, changed } = {}) => {
       if (!roomId) return;
       // Interview rooms: the candidate's edits stop when the clock does.
       if (interviewLive.blocksEdit(roomId, userSocketMap[socket.id]?.userId)) return;
       codeChangeThrottle.submit(`${roomId}\u0000${editorType}`, () => {
-        socket.in(roomId).emit(ACTIONS.CODE_CHANGE, { code, editorType });
+        let text = code;
+        if (typeof code === 'string' && socket.rooms.has(roomId)) {
+          if (editorType === 'react-files') text = liveDocs.applyProject(namespace, roomId, code, changed);
+          else if (liveDocs.setText(namespace, roomId, editorType, code, { from: socket.id })) return;
+        }
+        socket.in(roomId).emit(ACTIONS.CODE_CHANGE, { code: text, editorType });
       });
     });
 
+    // One page hands its copy of the code to someone who just joined. Files
+    // that are open in an editor go out as they are right now.
     socket.on(ACTIONS.SYNC_CODE, ({ socketId, code, editorType }) => {
-      io.of(namespace).to(socketId).emit(ACTIONS.CODE_CHANGE, { code, editorType });
+      const roomId = [...socket.rooms].find((id) => id !== socket.id);
+      const docNamespace = { html: '/html', css: '/css' }[editorType] || namespace;
+      const text = editorType === 'react-files'
+        ? liveDocs.applyProject(namespace, roomId, code, [])
+        : liveDocs.getText(docNamespace, roomId, editorType) ?? code;
+      io.of(namespace).to(socketId).emit(ACTIONS.CODE_CHANGE, { code: text, editorType });
     });
 
     socket.on('cursor-change', ({ roomId, username, color, cursor, editorType }) => {
@@ -680,6 +701,7 @@ function setupNamespace(namespace) {
       });
     });
 
+    liveDocs.register(socket, namespace);
     if (namespace === '/js') {
       interviewCalls.register(socket);
       registerRoomTests(socket, {

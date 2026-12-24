@@ -22,7 +22,11 @@ const ACTIONS = {
     TESTS_FIX_PROPOSED: 'tests-fix-proposed',
     TESTS_FIX_STATUS: 'tests-fix-status',
     TESTS_PROPOSALS: 'tests-proposals',
-    TESTS_ERROR: 'tests-error'
+    TESTS_ERROR: 'tests-error',
+    // Typing together in one file (utils/liveDocs.js, src/editor/liveDoc.js)
+    DOC_OPEN: 'doc-open',
+    DOC_UPDATE: 'doc-update',
+    DOC_CLOSE: 'doc-close'
 };
 
 module.exports = ACTIONS;

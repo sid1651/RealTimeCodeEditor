@@ -41,6 +41,7 @@
     "streamdown": "^2.8.2",
     "uuid": "^11.1.0",
     "web-vitals": "^2.1.4",
+    "yjs": "^13.6.33",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -60,6 +61,11 @@
     "test": "react-scripts test",
     "test:server": "node --test test/*.test.js",
     "eject": "react-scripts eject"
+  },
+  "jest": {
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(yjs|lib0)/)"
+    ]
   },
   "eslintConfig": {
     "extends": [

@@ -36,13 +36,13 @@ const passThrough = (req, res, next) => next();
 
 // limiters: from utils/rateLimit.js. Missing ones (as in the tests) let
 // every request through.
-const mountMcp = ({ app, io, port, getTemplateCode, limiters = {} }) => {
+const mountMcp = ({ app, io, liveDocs, port, getTemplateCode, limiters = {} }) => {
   const publicUrl = trimSlash(process.env.PUBLIC_SERVER_URL || `http://localhost:${port}`);
   const appUrl = () => trimSlash(process.env.CLIENT_URL || publicUrl);
   const mcpUrl = new URL('/mcp', publicUrl);
 
   const provider = createProvider({ consentUrl: () => `${appUrl()}/connect/authorize` });
-  const rooms = createRoomService({ io });
+  const rooms = createRoomService({ io, liveDocs });
 
   // OAuth endpoints and discovery metadata. These add their own permissive
   // CORS, since MCP clients call them from anywhere.

@@ -55,7 +55,26 @@ const summarizeRoom = (room, userId, appUrl) => ({
   url: appUrl ? `${appUrl}${roomPath(room)}` : roomPath(room),
 });
 
-const createRoomService = ({ io }) => {
+const createRoomService = ({ io, liveDocs = null }) => {
+  // The room's files, with what people are typing right now: the saved copy is
+  // a few seconds behind, and writing from it would undo their last words.
+  const currentFiles = (room) => {
+    const { files, layout } = readRoomFiles(room);
+    if (!liveDocs) return { files, layout };
+    if (!layout) return { files: liveDocs.withOpenFiles('/js', room.roomId, files), layout };
+    const next = {};
+    Object.entries(layout).forEach(([path, { namespace, editorType }]) => {
+      next[path] = liveDocs.getText(namespace, room.roomId, editorType) ?? files[path];
+    });
+    return { files: next, layout };
+  };
+
+  // An open file changes through its shared document, which tells everyone.
+  const sendFile = (roomId, namespace, editorType, code) => {
+    if (liveDocs?.setText(namespace, roomId, editorType, code)) return;
+    io.of(namespace).to(roomId).emit(ACTIONS.CODE_CHANGE, { code, editorType });
+  };
+
   const loadRoom = async (roomId, userId) => {
     if (typeof roomId !== 'string' || !roomId.trim()) {
       throw new ToolError('roomId is required. Call list_rooms to find one.');
@@ -81,14 +100,17 @@ const createRoomService = ({ io }) => {
 
   const broadcastFile = (room, layoutEntry, path, content) => {
     if (isProjectRoom(room)) {
-      io.of('/js').to(room.roomId).emit(ACTIONS.CODE_CHANGE, { code: content, editorType: `${FILE_EDITOR_PREFIX}${path}` });
+      sendFile(room.roomId, '/js', `${FILE_EDITOR_PREFIX}${path}`, content);
       return;
     }
-    io.of(layoutEntry.namespace).to(room.roomId).emit(ACTIONS.CODE_CHANGE, { code: content, editorType: layoutEntry.editorType });
+    sendFile(room.roomId, layoutEntry.namespace, layoutEntry.editorType, content);
   };
 
-  const broadcastProject = (room, files) => {
-    io.of('/js').to(room.roomId).emit(ACTIONS.CODE_CHANGE, { code: JSON.stringify(files), editorType: PROJECT_EDITOR_TYPE });
+  // changed: the files whose text this write set; left out, all of them.
+  const broadcastProject = (room, files, changed) => {
+    const json = JSON.stringify(files);
+    const code = liveDocs ? liveDocs.applyProject('/js', room.roomId, json, changed) : json;
+    io.of('/js').to(room.roomId).emit(ACTIONS.CODE_CHANGE, { code, editorType: PROJECT_EDITOR_TYPE });
   };
 
   // entry: the new file to run in a Python / C / C++ room (after a rename or
@@ -135,7 +157,7 @@ const createRoomService = ({ io }) => {
 
     async getRoom({ userId, roomId, appUrl }) {
       const room = await loadRoom(roomId, userId);
-      const { files } = readRoomFiles(room);
+      const { files } = currentFiles(room);
       const entries = Object.keys(files).sort().map((path) => (
         isFolderKey(path)
           ? { path, type: 'folder' }
@@ -162,7 +184,7 @@ const createRoomService = ({ io }) => {
 
     async readFiles({ userId, roomId, paths }) {
       const room = await loadRoom(roomId, userId);
-      const { files } = readRoomFiles(room);
+      const { files } = currentFiles(room);
       const wanted = paths?.length ? paths : Object.keys(files).filter((key) => !isFolderKey(key) && !isDataUrl(files[key]));
       let budget = 600 * 1024;
       return wanted.map((raw) => {
@@ -190,7 +212,7 @@ const createRoomService = ({ io }) => {
       if (typeof content !== 'string') throw new ToolError('content must be a string.');
       if (byteLength(content) > PROJECT_LIMITS.maxTextFileBytes) throw new ToolError('Files are limited to 400 KB.');
 
-      const { files, layout } = readRoomFiles(room);
+      const { files, layout } = currentFiles(room);
       const existed = path in files;
 
       if (layout) {
@@ -207,7 +229,7 @@ const createRoomService = ({ io }) => {
         if (existed) {
           broadcastFile(room, null, path, content);
         } else {
-          broadcastProject(room, next);
+          broadcastProject(room, next, [path]);
         }
       }
 
@@ -218,7 +240,7 @@ const createRoomService = ({ io }) => {
     async editFile({ userId, roomId, path: rawPath, oldText, newText, replaceAll, agent }) {
       const room = await loadRoom(roomId, userId);
       const path = normalizePath(rawPath);
-      const { files } = readRoomFiles(room);
+      const { files } = currentFiles(room);
       if (!path || !(path in files) || isFolderKey(path)) throw new ToolError(`File "${rawPath}" not found.`);
       if (isDataUrl(files[path])) throw new ToolError('Cannot edit a binary asset as text.');
       if (typeof oldText !== 'string' || !oldText) throw new ToolError('old_text must be a non-empty string.');
@@ -239,7 +261,7 @@ const createRoomService = ({ io }) => {
       const room = await loadRoom(roomId, userId);
       requireProjectRoom(room, 'Deleting files');
       const path = normalizePath(rawPath);
-      const { files } = readRoomFiles(room);
+      const { files } = currentFiles(room);
       if (!path) throw new ToolError(`"${rawPath}" is not a valid path.`);
 
       const folderPrefix = path.endsWith('/') ? path : `${path}/`;
@@ -254,7 +276,7 @@ const createRoomService = ({ io }) => {
       }
 
       await saveProject(room, next);
-      broadcastProject(room, next);
+      broadcastProject(room, next, []);
       notify(room, agent, 'deleted', removed);
       return { deleted: removed };
     },
@@ -265,7 +287,7 @@ const createRoomService = ({ io }) => {
       const from = normalizePath(rawFrom);
       const to = normalizePath(rawTo);
       if (!from || !to) throw new ToolError('Both from and to must be valid paths.');
-      const { files } = readRoomFiles(room);
+      const { files } = currentFiles(room);
 
       const fromPrefix = from.replace(/\/$/, '');
       const toPrefix = to.replace(/\/$/, '');
@@ -289,14 +311,14 @@ const createRoomService = ({ io }) => {
       const cleaned = pruneFolderPlaceholders(next);
       const movedEntry = renamed.find((item) => item.from === room.code?.projectEntry);
       await saveProject(room, cleaned, movedEntry ? { entry: movedEntry.to } : {});
-      broadcastProject(room, cleaned);
+      broadcastProject(room, cleaned, renamed.map((item) => item.to));
       notify(room, agent, 'renamed', renamed.map((item) => item.to));
       return { renamed };
     },
 
     async searchFiles({ userId, roomId, query, isRegex }) {
       const room = await loadRoom(roomId, userId);
-      const { files } = readRoomFiles(room);
+      const { files } = currentFiles(room);
       let matcher;
       try {
         matcher = isRegex ? new RegExp(query, 'i') : null;
@@ -366,7 +388,7 @@ const createRoomService = ({ io }) => {
 
     async runCode({ userId, roomId, stdin, entry: requestedEntry, agent }) {
       const room = await loadRoom(roomId, userId);
-      const { files } = readRoomFiles(room);
+      const { files } = currentFiles(room);
       const language = room.language;
       let request;
       let input = '';

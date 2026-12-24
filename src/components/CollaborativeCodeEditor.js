@@ -1,11 +1,14 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ACTIONS from '../Actions';
 import CodeEditor from './CodeEditor';
+import { connectLiveDoc } from '../editor/liveDoc';
 import { mapLanguageToMonaco } from '../editor/monacoSetup';
 import { getUserColor } from '../utils/liveCursors';
 
 const CURSOR_EMIT_THROTTLE_MS = 70;
 const FLAG_IDLE_FADE_MS = 2600;
+
+const ignoreChange = () => {};
 
 const cursorToMonacoRange = (cursor) => {
   const anchor = cursor?.anchor;
@@ -37,6 +40,9 @@ const cursorToMonacoRange = (cursor) => {
   };
 };
 
+// Typing goes through a shared document (editor/liveDoc.js), so people can
+// work in the same file at once. `value` only fills the editor until that
+// document is there; onCodeChange(text, { remote }) reports every change.
 const CollaborativeCodeEditor = ({
   socketRef,
   roomId,
@@ -52,7 +58,10 @@ const CollaborativeCodeEditor = ({
   const remoteCursors = useRef({});
   const readOnlyRef = useRef(readOnly);
   const onChangeRef = useRef(onCodeChange);
-  const isRemoteChangeRef = useRef(false);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const [mountedEditor, setMountedEditor] = useState(null);
+  const [isLive, setIsLive] = useState(false);
   const emitThrottleRef = useRef({ timer: null, lastSent: 0, pending: null });
 
   useEffect(() => {
@@ -61,7 +70,6 @@ const CollaborativeCodeEditor = ({
 
   useEffect(() => {
     readOnlyRef.current = readOnly;
-    editorRef.current?.updateOptions({ readOnly });
   }, [readOnly]);
 
   const removeRemoteCursor = useCallback((socketId) => {
@@ -180,6 +188,7 @@ const CollaborativeCodeEditor = ({
   const handleMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
+    setMountedEditor(editor);
 
     editor.onDidChangeCursorSelection((event) => {
       if (!socketRef.current || readOnlyRef.current) return;
@@ -206,31 +215,28 @@ const CollaborativeCodeEditor = ({
     });
   }, [emitCursor, socketRef]);
 
-  const handleCodeChange = useCallback((code) => {
-    onChangeRef.current?.(code);
-
-    if (!readOnlyRef.current && !isRemoteChangeRef.current && socketRef?.current) {
-      socketRef.current.emit(ACTIONS.CODE_CHANGE, {
-        roomId,
-        code,
-        editorType,
-      });
-    }
-  }, [editorType, roomId, socketRef]);
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!mountedEditor || !socket) return undefined;
+    const disconnect = connectLiveDoc({
+      socket,
+      roomId,
+      file: editorType,
+      editor: mountedEditor,
+      monaco: monacoRef.current,
+      getInitialText: () => valueRef.current || '',
+      onText: (text, info) => onChangeRef.current?.(text, info),
+      onLiveChange: setIsLive,
+    });
+    return () => {
+      disconnect();
+      setIsLive(false);
+    };
+  }, [editorType, mountedEditor, roomId, socketRef]);
 
   useEffect(() => {
     const socket = socketRef.current;
     if (!socket) return undefined;
-
-    const handleIncomingCodeChange = ({ code, editorType: incomingEditorType }) => {
-      if ((!incomingEditorType || incomingEditorType === editorType) && typeof code === 'string') {
-        isRemoteChangeRef.current = true;
-        onChangeRef.current?.(code);
-        setTimeout(() => {
-          isRemoteChangeRef.current = false;
-        }, 0);
-      }
-    };
 
     const handleCursorChange = ({ socketId, username: remoteUser, cursor, editorType: incomingEditorType }) => {
       if (incomingEditorType && incomingEditorType !== editorType) {
@@ -246,12 +252,10 @@ const CollaborativeCodeEditor = ({
       removeRemoteCursor(socketId);
     };
 
-    socket.on(ACTIONS.CODE_CHANGE, handleIncomingCodeChange);
     socket.on('cursor-change', handleCursorChange);
     socket.on(ACTIONS.DISCONNECTED, handleUserDisconnected);
 
     return () => {
-      socket.off(ACTIONS.CODE_CHANGE, handleIncomingCodeChange);
       socket.off('cursor-change', handleCursorChange);
       socket.off(ACTIONS.DISCONNECTED, handleUserDisconnected);
     };
@@ -279,10 +283,10 @@ const CollaborativeCodeEditor = ({
       }}
     >
       <CodeEditor
-        code={value || ''}
-        setCode={handleCodeChange}
+        code={isLive ? undefined : value || ''}
+        setCode={ignoreChange}
         language={mapLanguageToMonaco(mode || editorType)}
-        readOnly={readOnly}
+        readOnly={readOnly || !isLive}
         onMount={handleMount}
       />
     </div>

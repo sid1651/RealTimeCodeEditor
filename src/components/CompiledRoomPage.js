@@ -666,6 +666,7 @@ const CompiledRoomPage = ({ language }) => {
       roomId,
       code: serializeProjectFiles(next),
       editorType: PROJECT_EDITOR_TYPE,
+      changed: [path],
     });
   }, [applyFiles, roomId]);
   const roomTests = useRoomTests({
@@ -841,18 +842,23 @@ const CompiledRoomPage = ({ language }) => {
   };
 
   // ---------- files ----------
-  const broadcastProject = (nextFiles) => {
+  const broadcastProject = (nextFiles, changed) => {
     socketRef.current?.emit(ACTIONS.CODE_CHANGE, {
       roomId,
       code: serializeProjectFiles(nextFiles),
       editorType: PROJECT_EDITOR_TYPE,
+      changed,
     });
   };
 
   const commitProjectChange = (nextFiles) => {
+    // Only these files have new text. For the others the room keeps what is in
+    // the shared editors, which may be a moment newer than this page's copy.
+    const before = filesRef.current;
+    const changed = Object.keys(nextFiles).filter((path) => nextFiles[path] !== before[path]);
     markLocalChange();
     applyFiles(nextFiles);
-    broadcastProject(nextFiles);
+    broadcastProject(nextFiles, changed);
   };
 
   const tellPeers = (activity) => emitPeerActivity(socketRef.current, roomId, activity);
@@ -880,11 +886,12 @@ const CompiledRoomPage = ({ language }) => {
     toast.success(`${path} is now the entry point.`);
   };
 
-  const updateActiveFile = (path, content) => {
+  const updateActiveFile = (path, content, { remote = false } = {}) => {
     if (filesRef.current[path] === content) {
       return;
     }
-    markLocalChange();
+    // The person who typed it saves it.
+    if (!remote) markLocalChange();
     applyFiles({ ...filesRef.current, [path]: content });
   };
 
@@ -1234,7 +1241,7 @@ const CompiledRoomPage = ({ language }) => {
                     username={username}
                     value={activeContent}
                     readOnly={isSpectator}
-                    onCodeChange={(code) => updateActiveFile(activePath, code)}
+                    onCodeChange={(code, info) => updateActiveFile(activePath, code, info)}
                     editorType={`${FILE_EDITOR_PREFIX}${activePath}`}
                     mode={languageForPath(activePath)}
                     enableCloseTags={false}

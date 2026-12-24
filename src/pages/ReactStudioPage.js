@@ -578,18 +578,23 @@ const ReactStudioPage = () => {
   };
 
   // Sends the whole project (structure changes: add, delete, rename, import).
-  const broadcastProject = (nextFiles) => {
+  const broadcastProject = (nextFiles, changed) => {
     socketReactRef.current?.emit(ACTIONS.CODE_CHANGE, {
       roomId,
       code: serializeProjectFiles(nextFiles),
       editorType: PROJECT_EDITOR_TYPE,
+      changed,
     });
   };
 
   const commitProjectChange = (nextFiles) => {
+    // Only these files have new text. For the others the room keeps what is in
+    // the shared editors, which may be a moment newer than this page's copy.
+    const before = filesRef.current;
+    const changed = Object.keys(nextFiles).filter((path) => nextFiles[path] !== before[path]);
     markLocalChange();
     applyProjectFiles(nextFiles);
-    broadcastProject(nextFiles);
+    broadcastProject(nextFiles, changed);
   };
 
   const tellPeers = (activity) => emitPeerActivity(socketReactRef.current, roomId, activity);
@@ -954,11 +959,12 @@ const ReactStudioPage = () => {
 
   // ---------- file operations ----------
 
-  const updateActiveFile = (path, content) => {
+  const updateActiveFile = (path, content, { remote = false } = {}) => {
     if (filesRef.current[path] === content) {
       return;
     }
-    markLocalChange();
+    // The person who typed it saves it.
+    if (!remote) markLocalChange();
     applyProjectFiles({ ...filesRef.current, [path]: content });
   };
 
@@ -1104,6 +1110,7 @@ const ReactStudioPage = () => {
       roomId,
       code: serializeProjectFiles(next),
       editorType: PROJECT_EDITOR_TYPE,
+      changed: [path],
     });
   }, [roomId]);
   const roomTests = useRoomTests({
@@ -1371,7 +1378,7 @@ const ReactStudioPage = () => {
                   readOnly={isSpectator}
                   editorType={`${FILE_EDITOR_PREFIX}${activePath}`}
                   mode={languageForPath(activePath)}
-                  onCodeChange={(code) => updateActiveFile(activePath, code)}
+                  onCodeChange={(code, info) => updateActiveFile(activePath, code, info)}
                 />
               ))}
             </div>

@@ -457,7 +457,10 @@ const EditorPage = () => {
 
         // --- LIVE CODE CHANGES ---
         socketJSRef.current.on(ACTIONS.CODE_CHANGE, payload => {
-          if (typeof payload?.code === 'string') setJsCode(payload.code);
+          // HTML and CSS also arrive here (see above) and are not JavaScript.
+          if (typeof payload?.code !== 'string' || (payload.editorType && payload.editorType !== 'js')) return;
+          codeRef.current.javascript = payload.code;
+          setJsCode(payload.code);
         });
         listenForAgentActivity(socketJSRef.current);
 
