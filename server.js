@@ -787,7 +787,7 @@ setupNamespace('/css');
 
 app.use((req, res) => {
   res.set('Cache-Control', 'no-cache');
-  res.sendFile(path.join(__dirname, 'build', 'index.html'));
+  res.sendFile('index.html', { root: path.join(__dirname, 'build') });
 });
 
 const waitForRedisIfEnabled = () => {

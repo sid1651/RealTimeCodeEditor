@@ -170,6 +170,12 @@ test('OAuth provider supports dynamic registration, consent, PKCE code exchange,
   });
 });
 
+const makeRoomDoc = (data) => ({
+  ...data,
+  markModified() {},
+  async save() { return this; },
+});
+
 test('roomService reads, searches, writes, edits, renames, deletes, and broadcasts Socket.IO events', async () => {
   const emitted = [];
   const io = {
@@ -186,11 +192,6 @@ test('roomService reads, searches, writes, edits, renames, deletes, and broadcas
     },
   };
 
-  const makeRoomDoc = (data) => ({
-    ...data,
-    markModified() {},
-    async save() { return this; },
-  });
 
   const reactRoom = makeRoomDoc({
     roomId: 'room-react',
@@ -383,5 +384,48 @@ test('MCP server enforces scopes and executes tools over InMemoryTransport', asy
     assert.equal(parsed.url, 'http://localhost:3000/react-studio/r2');
 
     await client.close();
+  });
+});
+
+test('Claude edits what is being typed, not the last save, and open editors follow', async () => {
+  const { createLiveDocs } = require('../utils/liveDocs');
+  const ACTIONS = require('../src/Actions');
+  const sent = [];
+  const chain = (targets) => ({
+    to: (target) => chain(target),
+    except: () => chain(targets),
+    emit: (event, payload) => sent.push({ targets, event, payload }),
+  });
+  const io = { of: () => chain(null) };
+  const liveDocs = createLiveDocs({ io });
+  const room = makeRoomDoc({
+    roomId: 'room-live',
+    title: 'Live',
+    language: 'react',
+    privacy: 'private',
+    owner: { toString: () => 'user-1' },
+    collaborators: [],
+    editCount: 0,
+    updatedAt: new Date(),
+    code: { reactFiles: JSON.stringify({ 'src/App.jsx': 'const a = 1;\n', 'src/b.js': 'b' }) },
+  });
+
+  // Someone has App.jsx open and typed a line that is not saved yet.
+  const handlers = {};
+  liveDocs.register({ id: 's1', rooms: new Set(['s1', 'room-live']), on: (event, handler) => { handlers[event] = handler; } }, '/js');
+  handlers[ACTIONS.DOC_OPEN]({ roomId: 'room-live', file: 'react-file:src/App.jsx', text: 'const a = 1;\n// typing\n' }, () => {});
+
+  await withStubs([[Room, 'findOne', () => createQuery(room)]], async () => {
+    const service = createRoomService({ io, liveDocs });
+    await service.editFile({ userId: 'user-1', roomId: 'room-live', path: 'src/App.jsx', oldText: 'a = 1', newText: 'a = 2', agent: 'Claude' });
+    assert.equal(liveDocs.getText('/js', 'room-live', 'react-file:src/App.jsx'), 'const a = 2;\n// typing\n');
+    assert.equal(JSON.parse(room.code.reactFiles)['src/App.jsx'], 'const a = 2;\n// typing\n');
+    assert.ok(sent.some((item) => item.event === ACTIONS.DOC_UPDATE && item.targets.includes('s1')));
+
+    // A new file brings the whole project along, with the open file as it is.
+    await service.writeFile({ userId: 'user-1', roomId: 'room-live', path: 'src/c.js', content: 'c', agent: 'Claude' });
+    const project = JSON.parse(sent.filter((item) => item.payload.editorType === 'react-files').at(-1).payload.code);
+    assert.equal(project['src/App.jsx'], 'const a = 2;\n// typing\n');
+    assert.equal(project['src/c.js'], 'c');
   });
 });

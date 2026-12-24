@@ -54,7 +54,9 @@ const createInterviewCalls = ({ io, getInfo, live, graceMs = SEAT_GRACE_MS, iceS
       })),
     };
   };
-  const broadcast = (roomId) => namespace().to(roomId).emit(EVENTS.STATE, publicState(roomId));
+  // left: the callId of someone who just hung up, so the other side stops at once.
+  const broadcast = (roomId, left) => namespace().to(roomId)
+    .emit(EVENTS.STATE, { ...publicState(roomId), ...(left ? { left } : {}) });
 
   // The seat this socket may use, or null when it is not in an interview room.
   const roleOf = (socket, roomId) => {
@@ -75,7 +77,7 @@ const createInterviewCalls = ({ io, getInfo, live, graceMs = SEAT_GRACE_MS, iceS
     clearTimeout(call[role].timer);
     call[role] = null;
     if (!call.interviewer && !call.candidate) calls.delete(roomId);
-    broadcast(roomId);
+    broadcast(roomId, callId);
   };
 
   const register = (socket) => {

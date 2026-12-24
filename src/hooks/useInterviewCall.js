@@ -14,6 +14,10 @@ import { toast } from 'react-hot-toast';
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const VIDEO = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 }, facingMode: 'user' };
 const ATTACH_EVERY_MS = 1000;
+// When the room lost track of the other person (a server restart, a network
+// blip) but we still hear them, give them this long to come back.
+const KEEP_PEER_MS = 12 * 1000;
+const RENEW_AFTER_MS = 2500;
 
 const canCall = () => typeof window !== 'undefined'
   && Boolean(window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia);
@@ -53,10 +57,11 @@ const useInterviewCall = ({ roomId, socketRef, isInterviewer }) => {
   const [remoteStream, setRemoteStream] = useState(null);
 
   const callRef = useRef(null); // { callId, stream, iceServers }
-  const peerRef = useRef(null); // { pc, callId, candidates }
+  const peerRef = useRef(null); // { pc, callId, session, candidates }
   const mediaRef = useRef(media);
   const socketNowRef = useRef(null);
   const joiningRef = useRef(false);
+  const waitRef = useRef(null);
   const closedRef = useRef(false); // the page is gone
   // Messages are handled strictly one after another.
   const queueRef = useRef(Promise.resolve());
@@ -86,6 +91,7 @@ const useInterviewCall = ({ roomId, socketRef, isInterviewer }) => {
   const hangUp = useCallback(({ tell = true } = {}) => {
     const call = callRef.current;
     callRef.current = null;
+    clearTimeout(waitRef.current);
     if (call && tell) send('call-leave');
     closePeer();
     stopStream(call?.stream);
@@ -98,8 +104,16 @@ const useInterviewCall = ({ roomId, socketRef, isInterviewer }) => {
 
   const localTrack = (kind) => callRef.current?.stream.getTracks().find((track) => track.kind === kind) || null;
 
+  // Every connection has a session name, so messages about an earlier one are
+  // never applied to the current one.
   const signal = useCallback((data) => {
-    if (peerRef.current) send('call-signal', { toCallId: peerRef.current.callId, data });
+    const peer = peerRef.current;
+    if (peer) send('call-signal', { toCallId: peer.callId, data: { ...data, session: peer.session } });
+  }, [send]);
+
+  // The candidate's way to ask the interviewer's browser for a new connection.
+  const askToRenew = useCallback((callId) => {
+    send('call-signal', { toCallId: callId, data: { renew: true } });
   }, [send]);
 
   const offer = useCallback(async (options) => {
@@ -109,10 +123,10 @@ const useInterviewCall = ({ roomId, socketRef, isInterviewer }) => {
     signal({ description: peer.pc.localDescription });
   }, [signal]);
 
-  const openPeer = useCallback(async (peerCallId) => {
+  const openPeer = useCallback(async (peerCallId, session = uuidV4()) => {
     closePeer();
     const pc = new RTCPeerConnection({ iceServers: callRef.current.iceServers });
-    const peer = { pc, callId: peerCallId, candidates: [] };
+    const peer = { pc, callId: peerCallId, session, candidates: [] };
     peerRef.current = peer;
     setLink('connecting');
 
@@ -152,15 +166,16 @@ const useInterviewCall = ({ roomId, socketRef, isInterviewer }) => {
 
   const handleSignal = useCallback(async ({ fromCallId, toCallId, data }) => {
     if (!callRef.current || toCallId !== callRef.current.callId) return;
-    if (peerRef.current?.callId !== fromCallId) {
-      if (isInterviewer || !data.description) return;
-      await openPeer(fromCallId);
-    }
-    const peer = peerRef.current;
-    if (data.restart) {
-      if (isInterviewer) await offer({ iceRestart: true });
+    if (!callRef.current.iceServers) return;
+    if (data.renew) {
+      if (isInterviewer) await openPeer(fromCallId);
       return;
     }
+    if (peerRef.current?.session !== data.session) {
+      if (isInterviewer || data.description?.type !== 'offer') return;
+      await openPeer(fromCallId, data.session);
+    }
+    const peer = peerRef.current;
     if (data.description) {
       await peer.pc.setRemoteDescription(data.description);
       if (data.description.type === 'offer') {
@@ -179,7 +194,7 @@ const useInterviewCall = ({ roomId, socketRef, isInterviewer }) => {
       if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(data.candidate).catch(() => {});
       else peer.candidates.push(data.candidate);
     }
-  }, [isInterviewer, offer, openPeer, signal]);
+  }, [isInterviewer, openPeer, signal]);
 
   // Who is in the call changed: connect to the other person, or let go.
   const handleState = useCallback(async (state) => {
@@ -187,16 +202,31 @@ const useInterviewCall = ({ roomId, socketRef, isInterviewer }) => {
     setParticipants(list);
     if (!callRef.current?.iceServers) return; // not in the call (yet)
     const other = list.find((person) => person.role !== myRole);
+    clearTimeout(waitRef.current);
     if (!other) {
-      if (peerRef.current) closePeer();
-      setLink('waiting');
+      const peer = peerRef.current;
+      const drop = () => {
+        if (peerRef.current === peer) {
+          closePeer();
+          setLink('waiting');
+        }
+      };
+      if (peer?.pc.connectionState === 'connected' && state.left !== peer.callId) waitRef.current = setTimeout(drop, KEEP_PEER_MS);
+      else drop();
       return;
     }
     if (peerRef.current?.callId !== other.callId) {
       if (isInterviewer) await openPeer(other.callId);
-      else setLink('connecting'); // the interviewer's offer opens the connection
+      else {
+        // The interviewer's offer opens the connection; ask if none comes.
+        closePeer();
+        setLink('connecting');
+        waitRef.current = setTimeout(() => {
+          if (callRef.current && !peerRef.current) askToRenew(other.callId);
+        }, RENEW_AFTER_MS);
+      }
     }
-  }, [closePeer, isInterviewer, myRole, openPeer]);
+  }, [askToRenew, closePeer, isInterviewer, myRole, openPeer]);
 
   const enqueue = useCallback((task) => {
     queueRef.current = queueRef.current.then(task).catch((error) => {
@@ -306,11 +336,11 @@ const useInterviewCall = ({ roomId, socketRef, isInterviewer }) => {
 
   const retry = useCallback(() => {
     if (!peerRef.current) return;
-    peerRef.current.restarts = 0;
+    const { callId } = peerRef.current;
     setLink('reconnecting');
-    if (isInterviewer) enqueue(() => offer({ iceRestart: true }));
-    else signal({ restart: true });
-  }, [enqueue, isInterviewer, offer, signal]);
+    if (isInterviewer) enqueue(() => openPeer(callId));
+    else askToRenew(callId);
+  }, [askToRenew, enqueue, isInterviewer, openPeer]);
 
   // The latest handlers, so the socket listeners below never need re-attaching.
   const handlersRef = useRef({});

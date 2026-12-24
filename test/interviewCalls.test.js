@@ -63,6 +63,7 @@ test('both sides join, see each other and exchange signals', () => {
   assert.deepEqual(owner.got('call-state').at(-1).participants[1].media, { audio: false, video: true });
   guest.send('call-leave', { roomId: ROOM });
   assert.equal(owner.got('call-state').at(-1).participants.length, 1);
+  assert.equal(owner.got('call-state').at(-1).left, 'call-b');
 });
 
 test('someone not admitted, or in an ordinary room, cannot join or listen', () => {

@@ -604,7 +604,7 @@
 
 .interviewCall {
   flex: 0 0 auto;
-  margin: 0 var(--s-3) var(--s-3);
+  margin: var(--s-3) var(--s-3) 0;
   border: 1px solid var(--app-border);
   border-radius: var(--r-lg);
   background: var(--app-surface-muted);
@@ -617,8 +617,9 @@
 
 .interviewCall.is-floating {
   position: fixed;
-  right: 76px;
-  bottom: 20px;
+  /* Top right of the editor: the Run button is at the bottom. */
+  top: 108px;
+  right: 104px;
   z-index: 30;
   width: 240px;
   margin: 0;
