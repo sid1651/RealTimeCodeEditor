@@ -98,6 +98,18 @@
   cursor: pointer;
 }
 
+.interviewChatBtn {
+  position: relative;
+  width: auto;
+  min-height: 26px;
+  padding: 0 var(--s-2);
+  font-size: var(--t-sm);
+}
+
+.is-collapsed .interviewChatLabel {
+  display: none;
+}
+
 .interviewIconBtn:hover {
   background: var(--app-surface-hover);
   color: var(--app-text);

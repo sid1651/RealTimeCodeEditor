@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
+import ACTIONS from '../Actions';
 import { getInterview } from '../utils/interviewApi';
 
 const INTERVIEW_STATE_EVENT = 'interview-state';
 const INTERVIEW_ALERT_EVENT = 'interview-alert';
+// The clock is announced only to people already in the room. Someone who was
+// waiting to be let in, or whose connection dropped, asks again on these.
+const MISSED_START_EVENTS = [ACTIONS.JOIN_APPROVED, ACTIONS.JOINED];
+const READY_CHECK_MS = 10000;
 
 // What a room page needs to know about interview mode: whether this room is
 // an interview, whether you are the interviewer, the clock, and whether the
@@ -82,14 +87,21 @@ const useInterview = ({ roomId, room, socketRef }) => {
         };
       });
     };
+    // Only the candidate can be locked out by a missed start; the interviewer
+    // may be in the middle of writing notes, so leave their copy alone.
+    const onMaybeMissed = () => {
+      if (!isInterviewerRef.current) refresh();
+    };
     const attach = () => {
       const socket = socketRef?.current;
       if (socket === attached) return;
       attached?.off(INTERVIEW_STATE_EVENT, onState);
       attached?.off(INTERVIEW_ALERT_EVENT, onAlert);
+      MISSED_START_EVENTS.forEach((event) => attached?.off(event, onMaybeMissed));
       attached = socket || null;
       attached?.on(INTERVIEW_STATE_EVENT, onState);
       attached?.on(INTERVIEW_ALERT_EVENT, onAlert);
+      MISSED_START_EVENTS.forEach((event) => attached?.on(event, onMaybeMissed));
     };
     attach();
     const timer = setInterval(attach, 1000);
@@ -97,12 +109,22 @@ const useInterview = ({ roomId, room, socketRef }) => {
       clearInterval(timer);
       attached?.off(INTERVIEW_STATE_EVENT, onState);
       attached?.off(INTERVIEW_ALERT_EVENT, onAlert);
+      MISSED_START_EVENTS.forEach((event) => attached?.off(event, onMaybeMissed));
     };
   }, [apply, isInterview, refresh, roomId, socketRef]);
 
   const interview = state.interview || (isInterview ? room.interview : null);
   const endsAtMs = interview?.endsAt ? new Date(interview.endsAt).getTime() : null;
   const isLive = interview?.status === 'live';
+
+  // While waiting for the start, also check now and then, so a candidate can
+  // never sit in front of a locked editor while the clock runs.
+  const isWaiting = isInterview && !state.isInterviewer && interview?.status === 'ready';
+  useEffect(() => {
+    if (!isWaiting) return undefined;
+    const timer = setInterval(refresh, READY_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [isWaiting, refresh]);
 
   // Tick once a second while the clock runs.
   useEffect(() => {

@@ -10,6 +10,7 @@ import {
   LockKeyhole,
   PanelLeftOpen,
   Maximize,
+  MessageSquare,
   Pencil,
   Play,
   Plus,
@@ -586,6 +587,7 @@ const fullscreenSupported = () => typeof document !== 'undefined'
   && Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen);
 
 const isFullscreen = () => Boolean(document.fullscreenElement);
+const FULLSCREEN_ANSWER_MS = 5000;
 
 // While the interview is live the candidate works in full screen. Browsers
 // only enter full screen from a click, so a cover asks for it; leaving full
@@ -596,8 +598,12 @@ const CandidateFullscreenGate = ({ roomId, status, durationMinutes }) => {
   // window, and the interviewer is told.
   const [refused, setRefused] = useState(false);
   const [continued, setContinued] = useState(false);
+  const refusalReportedRef = useRef(false);
+  const noAnswerTimerRef = useRef(null);
   const statusRef = useRef(status);
   statusRef.current = status;
+
+  useEffect(() => () => clearTimeout(noAnswerTimerRef.current), []);
 
   useEffect(() => {
     const onChange = () => {
@@ -621,11 +627,29 @@ const CandidateFullscreenGate = ({ roomId, status, durationMinutes }) => {
 
   if (status !== 'live' || inFullscreen || continued || !fullscreenSupported()) return null;
 
+  const reportRefused = () => {
+    if (refusalReportedRef.current) return;
+    refusalReportedRef.current = true;
+    reportFullscreenExit(roomId, 'refused').catch(() => {});
+  };
+
   const enter = () => {
-    document.documentElement.requestFullscreen().catch(() => {
-      if (!refused) reportFullscreenExit(roomId, 'refused').catch(() => {});
-      setRefused(true);
-    });
+    // Some browsers never answer; do not leave the candidate stuck here.
+    clearTimeout(noAnswerTimerRef.current);
+    noAnswerTimerRef.current = setTimeout(() => setRefused(true), FULLSCREEN_ANSWER_MS);
+    document.documentElement.requestFullscreen().then(
+      () => clearTimeout(noAnswerTimerRef.current),
+      () => {
+        clearTimeout(noAnswerTimerRef.current);
+        reportRefused();
+        setRefused(true);
+      },
+    );
+  };
+
+  const continueInWindow = () => {
+    reportRefused();
+    setContinued(true);
   };
 
   return (
@@ -642,7 +666,7 @@ const CandidateFullscreenGate = ({ roomId, status, durationMinutes }) => {
             <Maximize size={16} /> Enter full screen
           </button>
           {refused ? (
-            <button type="button" className="btn-outline" onClick={() => setContinued(true)}>
+            <button type="button" className="btn-outline" onClick={continueInWindow}>
               Continue in this window
             </button>
           ) : null}
@@ -660,7 +684,7 @@ const CandidateFullscreenGate = ({ roomId, status, durationMinutes }) => {
 
 // ----- The panel -----
 
-const Panel = ({ roomId, interview, language, roomUrl, socketRef, clients }) => {
+const Panel = ({ roomId, interview, language, roomUrl, socketRef, clients, onOpenChat, hasUnreadChat = false }) => {
   const [tab, setTab] = useState('problem');
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
@@ -698,6 +722,14 @@ const Panel = ({ roomId, interview, language, roomUrl, socketRef, clients }) => 
     }
   };
 
+  // The candidate has no side panel, where everyone else finds the chat.
+  const chatButton = !isInterviewer && onOpenChat ? (
+    <button type="button" className="btn-outline interviewChatBtn" onClick={onOpenChat} title={hasUnreadChat ? 'Chat (new message)' : 'Chat'}>
+      <MessageSquare size={14} /> <span className="interviewChatLabel">Chat</span>
+      {hasUnreadChat ? <span className="unreadDot" /> : null}
+    </button>
+  ) : null;
+
   if (isCollapsed) {
     return (
       <>
@@ -707,6 +739,7 @@ const Panel = ({ roomId, interview, language, roomUrl, socketRef, clients }) => 
           <PanelLeftOpen size={16} />
         </button>
         <Clock interview={interview} />
+        {chatButton}
       </aside>
       </>
     );
@@ -726,6 +759,7 @@ const Panel = ({ roomId, interview, language, roomUrl, socketRef, clients }) => 
         <div className="interviewPanelTitle">
           <span className="interviewBadge"><FileText size={12} /> Interview</span>
           <span className="interviewRole">{isInterviewer ? 'You are the interviewer' : 'Candidate'}</span>
+          {chatButton}
           <button type="button" className="interviewIconBtn" onClick={() => setIsCollapsed(true)} title="Hide the panel">
             <ChevronRight size={14} />
           </button>

@@ -1437,7 +1437,7 @@ const ReactStudioPage = () => {
       </div>
 
       {interviewMode.isInterview ? (
-        <InterviewPanel roomId={roomId} interview={interviewMode} socketRef={socketReactRef} clients={clients} language="react" />
+        <InterviewPanel roomId={roomId} interview={interviewMode} socketRef={socketReactRef} clients={clients} onOpenChat={() => setIsChatOpen(true)} hasUnreadChat={hasUnreadChatMessage} language="react" />
       ) : null}
 
       {socketsReady && (
