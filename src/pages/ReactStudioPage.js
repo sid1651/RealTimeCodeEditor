@@ -1430,7 +1430,7 @@ const ReactStudioPage = () => {
       </div>
 
       {interviewMode.isInterview ? (
-        <InterviewPanel roomId={roomId} interview={interviewMode} language="react" />
+        <InterviewPanel roomId={roomId} interview={interviewMode} socketRef={socketReactRef} language="react" />
       ) : null}
 
       {socketsReady && (

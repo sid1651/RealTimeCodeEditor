@@ -29,6 +29,8 @@ import {
   startInterview,
   updateInterview,
 } from '../utils/interviewApi';
+import InterviewCall from './InterviewCall';
+import useInterviewCall from '../hooks/useInterviewCall';
 import './InterviewPanel.css';
 
 const errorMessage = (error, fallback) => error?.response?.data?.message || error?.message || fallback;
@@ -657,12 +659,13 @@ const CandidateFullscreenGate = ({ roomId, status, durationMinutes }) => {
 
 // ----- The panel -----
 
-const InterviewPanel = ({ roomId, interview, language, roomUrl }) => {
+const Panel = ({ roomId, interview, language, roomUrl, socketRef }) => {
   const [tab, setTab] = useState('problem');
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const { isInterviewer, status } = interview;
   const endedTabSetRef = useRef(false);
+  const call = useInterviewCall({ roomId, socketRef, isInterviewer });
 
   // When the interview ends, take the interviewer to the scorecard once.
   useEffect(() => {
@@ -696,12 +699,15 @@ const InterviewPanel = ({ roomId, interview, language, roomUrl }) => {
 
   if (isCollapsed) {
     return (
+      <>
+      <InterviewCall call={call} floating />
       <aside className="interviewPanel is-collapsed" aria-label="Interview">
         <button type="button" className="interviewIconBtn" onClick={() => setIsCollapsed(false)} title="Show the interview panel">
           <PanelLeftOpen size={16} />
         </button>
         <Clock interview={interview} />
       </aside>
+      </>
     );
   }
 
@@ -774,6 +780,8 @@ const InterviewPanel = ({ roomId, interview, language, roomUrl }) => {
         ) : null}
       </header>
 
+      <InterviewCall call={call} />
+
       <div className="interviewPanelBody">
         {tab === 'problem' || !isInterviewer ? <ProblemTab roomId={roomId} interview={interview} /> : null}
         {isInterviewer && tab === 'notes' ? <NotesTab roomId={roomId} interview={interview} /> : null}
@@ -784,5 +792,11 @@ const InterviewPanel = ({ roomId, interview, language, roomUrl }) => {
     </>
   );
 };
+
+// Which side of the call you are on depends on being the interviewer, which is
+// known once the interview has loaded.
+const InterviewPanel = (props) => (
+  <Panel key={props.interview.isInterviewer ? 'interviewer' : 'candidate'} {...props} />
+);
 
 export default InterviewPanel;

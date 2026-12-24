@@ -33,6 +33,7 @@ const { mountStaticSite } = require('./utils/staticSite');
 const { getRateLimiters } = require('./utils/rateLimit');
 const { createCodeChangeThrottle } = require('./utils/socketThrottle');
 const { registerRoomTests } = require('./utils/roomTests');
+const { createInterviewCalls } = require('./utils/interviewCalls');
 
 const app = express();
 const server = http.createServer(app);
@@ -161,6 +162,7 @@ interviewLive.init(io);
 
 const userSocketMap = {};
 const roomStateMap = {};
+const interviewCalls = createInterviewCalls({ io, live: interviewLive, getInfo: (socketId) => userSocketMap[socketId] });
 // Who a socket was, kept for a while after it drops so a recovered
 // connection can be restored without asking the leader again.
 const droppedSocketInfo = new Map();
@@ -679,6 +681,7 @@ function setupNamespace(namespace) {
     });
 
     if (namespace === '/js') {
+      interviewCalls.register(socket);
       registerRoomTests(socket, {
         io,
         namespace,

@@ -908,7 +908,7 @@ const EditorPage = () => {
       </div>
 
       {interviewMode.isInterview ? (
-        <InterviewPanel roomId={roomId} interview={interviewMode} language="vanilla" />
+        <InterviewPanel roomId={roomId} interview={interviewMode} socketRef={socketJSRef} language="vanilla" />
       ) : null}
 
       {isInviteModalOpen && <div className="dashboardModalBackdrop" onClick={() => setIsInviteModalOpen(false)} />}
