@@ -1,7 +1,9 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import LandingPage from '../pages/landingpage';
+import lazyPage from '../utils/lazyPage';
+
+const LandingPage = lazyPage(() => import('../pages/landingpage'));
 
 const PublicHomeRoute = () => {
   const { isAuthenticated, isAuthLoading } = useAuth();

@@ -29,6 +29,7 @@ const previewLogs = require('./mcp/previewLogs');
 const { getTemplateCode, ensureComponentCode } = require('./controllers/roomController');
 const { createRegistryRouter } = require('./routes/registryRoutes');
 const { getAdapterClient, getRedisClient, isRedisEnabled, waitForRedis } = require('./utils/redis');
+const { mountStaticSite } = require('./utils/staticSite');
 const { getRateLimiters } = require('./utils/rateLimit');
 const { createCodeChangeThrottle } = require('./utils/socketThrottle');
 const { registerRoomTests } = require('./utils/roomTests');
@@ -110,7 +111,7 @@ app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
 // React Studio rooms can hold whole imported projects (up to ~3 MB of source).
 app.use(express.json({ limit: '8mb' }));
-app.use(express.static('build'));
+mountStaticSite(app, path.join(__dirname, 'build'));
 
 app.use('/api', limiters.api);
 app.use([
@@ -760,6 +761,7 @@ setupNamespace('/html');
 setupNamespace('/css');
 
 app.use((req, res) => {
+  res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'build', 'index.html'));
 });
 

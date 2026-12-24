@@ -1,35 +1,43 @@
+import { Suspense } from 'react';
 import { BrowserRouter ,Routes,Route} from 'react-router-dom';
-import Home from './pages/Home';
-import EditorPage from './pages/EditorPage';
+// Pages load on demand, but all styles stay in the first stylesheet, in this
+// order: theme.css and studio-ui.css (index.js) must come after them.
+import 'streamdown/styles.css';
+import './components/InterviewPanel.css';
 import './App.css';
+import './pages/landing.css';
+import './components/ProjectFileTree.css';
+import './components/ThemeToggle.css';
 import { Toaster } from 'react-hot-toast';
-import LandingPage from './pages/landingpage';
-import Signlog from './pages/signlog';
-import Signup from './pages/signup';
-import GitHubAuthCallback from './pages/GitHubAuthCallback';
-import ReactStudioPage from './pages/ReactStudioPage';
-import PythonRoomPage from './pages/PythonRoomPage';
-import CRoomPage from './pages/CRoomPage';
-import CppRoomPage from './pages/CppRoomPage';
-import DashboardPage from './pages/DashboardPage';
-import CommunityPage from './pages/CommunityPage';
-import CommunityProjectPage from './pages/CommunityProjectPage';
-import CommunityComponentPage from './pages/CommunityComponentPage';
-import CommunityEmbedPage from './pages/CommunityEmbedPage';
-import FavoritesPage from './pages/FavoritesPage';
-import TrashPage from './pages/TrashPage';
-import SettingsPage from './pages/SettingsPage';
 import { ToastContainer } from 'react-toastify';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import PublicHomeRoute from './components/PublicHomeRoute';
-import ConnectAIPage from './pages/ConnectAIPage';
-import McpConsentPage from './pages/McpConsentPage';
-import AgentLinkPage from './pages/AgentLinkPage';
-import ConnectorsPage from './pages/ConnectorsPage';
+import lazyPage from './utils/lazyPage';
 
-
+const Home = lazyPage(() => import('./pages/Home'));
+const EditorPage = lazyPage(() => import('./pages/EditorPage'));
+const LandingPage = lazyPage(() => import('./pages/landingpage'));
+const Signlog = lazyPage(() => import('./pages/signlog'));
+const Signup = lazyPage(() => import('./pages/signup'));
+const GitHubAuthCallback = lazyPage(() => import('./pages/GitHubAuthCallback'));
+const ReactStudioPage = lazyPage(() => import('./pages/ReactStudioPage'));
+const PythonRoomPage = lazyPage(() => import('./pages/PythonRoomPage'));
+const CRoomPage = lazyPage(() => import('./pages/CRoomPage'));
+const CppRoomPage = lazyPage(() => import('./pages/CppRoomPage'));
+const DashboardPage = lazyPage(() => import('./pages/DashboardPage'));
+const CommunityPage = lazyPage(() => import('./pages/CommunityPage'));
+const CommunityProjectPage = lazyPage(() => import('./pages/CommunityProjectPage'));
+const CommunityComponentPage = lazyPage(() => import('./pages/CommunityComponentPage'));
+const CommunityEmbedPage = lazyPage(() => import('./pages/CommunityEmbedPage'));
+const FavoritesPage = lazyPage(() => import('./pages/FavoritesPage'));
+const TrashPage = lazyPage(() => import('./pages/TrashPage'));
+const SettingsPage = lazyPage(() => import('./pages/SettingsPage'));
+const ConnectAIPage = lazyPage(() => import('./pages/ConnectAIPage'));
+const McpConsentPage = lazyPage(() => import('./pages/McpConsentPage'));
+const AgentLinkPage = lazyPage(() => import('./pages/AgentLinkPage'));
+const ConnectorsPage = lazyPage(() => import('./pages/ConnectorsPage'));
 
 function App() {
   return (
@@ -49,6 +57,7 @@ function App() {
         </div>
         <BrowserRouter>
           <ToastContainer />
+          <Suspense fallback={<div className="routeLoader">Loading…</div>}>
           <Routes>
             <Route path="/signup" element={<Signup/>}></Route>
             <Route path="/signin" element={<Signlog/>}></Route>
@@ -74,6 +83,7 @@ function App() {
             <Route path="/cpp-room/:roomId" element={<ProtectedRoute><CppRoomPage /></ProtectedRoute>} ></Route>
             <Route path="/editor/:roomId" element={<ProtectedRoute><EditorPage /></ProtectedRoute>} ></Route>
           </Routes>
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
