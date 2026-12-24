@@ -1382,7 +1382,7 @@ const CompiledRoomPage = ({ language }) => {
       </div>
 
       {interviewMode.isInterview ? (
-        <InterviewPanel roomId={roomId} interview={interviewMode} socketRef={socketRef} language={language} />
+        <InterviewPanel roomId={roomId} interview={interviewMode} socketRef={socketRef} clients={clients} language={language} />
       ) : null}
 
       {isInviteModalOpen ? <div className="dashboardModalBackdrop" onClick={() => setIsInviteModalOpen(false)} /> : null}

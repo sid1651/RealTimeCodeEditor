@@ -31,6 +31,7 @@ import {
 } from '../utils/interviewApi';
 import InterviewCall from './InterviewCall';
 import useInterviewCall from '../hooks/useInterviewCall';
+import { isOnlyYouTwice } from '../utils/interviewPeople';
 import './InterviewPanel.css';
 
 const errorMessage = (error, fallback) => error?.response?.data?.message || error?.message || fallback;
@@ -659,7 +660,7 @@ const CandidateFullscreenGate = ({ roomId, status, durationMinutes }) => {
 
 // ----- The panel -----
 
-const Panel = ({ roomId, interview, language, roomUrl, socketRef }) => {
+const Panel = ({ roomId, interview, language, roomUrl, socketRef, clients }) => {
   const [tab, setTab] = useState('problem');
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
@@ -779,6 +780,13 @@ const Panel = ({ roomId, interview, language, roomUrl, socketRef }) => {
           </nav>
         ) : null}
       </header>
+
+      {isInterviewer && status !== 'ended' && isOnlyYouTwice(clients) ? (
+        <p className="interviewNotice interviewSameAccount" role="status">
+          You have this interview open twice with your own account, so there is no candidate yet.
+          To try it as the candidate, sign in with a different account in another browser or a private window.
+        </p>
+      ) : null}
 
       <InterviewCall call={call} />
 

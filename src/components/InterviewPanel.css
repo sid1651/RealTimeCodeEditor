@@ -233,6 +233,13 @@
   font-size: var(--t-sm);
 }
 
+/* Sits directly in the panel, so it needs the same side margins as the call card. */
+.interviewSameAccount {
+  flex: 0 0 auto;
+  margin: var(--s-3) var(--s-3) 0;
+  line-height: 1.5;
+}
+
 .interviewForm,
 .interviewScorecard {
   display: flex;
@@ -774,4 +781,36 @@
   border-color: transparent;
   background: #d12c2c;
   color: #fff;
+}
+
+/* Phones: the candidate's call and problem sit above the editor, not beside
+   it, where the editor would have no width left. */
+@media (max-width: 860px) {
+  .mainWrape.has-interview.interview-candidate,
+  .mainWrape.collapsed.has-interview.interview-candidate,
+  .mainWrape.has-interview.interview-candidate:has(> .interviewPanel.is-collapsed) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(70vh, 1fr);
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .mainWrape.interview-candidate > .interviewPanel {
+    order: -1;
+    height: auto;
+  }
+
+  .mainWrape.interview-candidate > .interviewPanel.is-collapsed {
+    flex-direction: row;
+  }
+
+  .mainWrape.interview-candidate .is-collapsed .interviewClockTime {
+    writing-mode: horizontal-tb;
+    transform: none;
+  }
+
+  .mainWrape.interview-candidate > .workspacePane {
+    height: 90vh;
+  }
 }
