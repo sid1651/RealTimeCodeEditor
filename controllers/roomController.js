@@ -1303,6 +1303,7 @@ const deleteRoom = async (req, res) => {
 };
 
 module.exports = {
+  canAccessRoom,
   ensureComponentCode,
   getTemplateCode,
   createRoom,

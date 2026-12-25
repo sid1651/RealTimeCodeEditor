@@ -21,12 +21,13 @@ const githubSyncRoutes = require('./routes/githubSyncRoutes');
 const interviewRoutes = require('./routes/interviewRoutes');
 const interviewLive = require('./utils/interviewLive');
 const Room = require('./models/Room');
+const User = require('./models/User');
 const { createNotification } = require('./utils/notificationService');
 const ACTIONS = require('./src/Actions');
 const { mountMcp } = require('./mcp');
 const { executeCode } = require('./utils/executeCode');
 const previewLogs = require('./mcp/previewLogs');
-const { getTemplateCode, ensureComponentCode } = require('./controllers/roomController');
+const { getTemplateCode, ensureComponentCode, canAccessRoom } = require('./controllers/roomController');
 const { createRegistryRouter } = require('./routes/registryRoutes');
 const { getAdapterClient, getRedisClient, isRedisEnabled, waitForRedis } = require('./utils/redis');
 const { mountStaticSite } = require('./utils/staticSite');
@@ -35,6 +36,8 @@ const { createCodeChangeThrottle } = require('./utils/socketThrottle');
 const { registerRoomTests } = require('./utils/roomTests');
 const { createLiveDocs } = require('./utils/liveDocs');
 const { createInterviewCalls } = require('./utils/interviewCalls');
+const { createSocketIdentity } = require('./utils/socketIdentity');
+const { createRoomAdmissions } = require('./utils/roomAdmissions');
 
 const app = express();
 const server = http.createServer(app);
@@ -170,70 +173,24 @@ app.use('/api', (req, res) => {
 interviewLive.init(io);
 
 const userSocketMap = {};
-const roomStateMap = {};
+// No prototype: room ids come from the browser and may be any text.
+const roomStateMap = Object.create(null);
 const interviewCalls = createInterviewCalls({ io, live: interviewLive, getInfo: (socketId) => userSocketMap[socketId] });
 // Who a socket was, kept for a while after it drops so a recovered
 // connection can be restored without asking the leader again.
 const droppedSocketInfo = new Map();
-// Participants the leader has let into a room. They can rejoin after a
-// dropped connection without waiting to be admitted again.
-const ADMITTED_TTL_MS = 6 * 60 * 60 * 1000;
-const admittedParticipants = new Map();
-
-const ADMITTED_KEEP_PER_ROOM = 100;
-
-function rememberAdmitted(roomId, participantId) {
-  if (!roomId || typeof participantId !== 'string' || !participantId) return;
-  const people = admittedParticipants.get(roomId) || new Map();
-  const alreadyKnown = people.has(participantId);
-  people.set(participantId, Date.now());
-  admittedParticipants.set(roomId, people);
-  if (alreadyKnown) return;
-  // Also saved with the room, so it survives a server restart (deploys,
-  // Render waking up). Duplicates are harmless; the list is capped.
-  Room.updateOne(
-    { roomId },
-    { $push: { admittedParticipants: { $each: [{ participantId, at: new Date() }], $slice: -ADMITTED_KEEP_PER_ROOM } } },
-  ).catch((error) => console.error(`Failed to save admitted participant for ${roomId}:`, error.message));
-}
-
-async function wasAdmittedBefore(roomId, participantId) {
-  if (wasAdmitted(roomId, participantId)) return true;
-  if (typeof participantId !== 'string' || !participantId) return false;
-  try {
-    const room = await Room.findOne({ roomId, 'admittedParticipants.participantId': participantId }).select('_id').lean();
-    if (!room) return false;
-    const people = admittedParticipants.get(roomId) || new Map();
-    people.set(participantId, Date.now());
-    admittedParticipants.set(roomId, people);
-    return true;
-  } catch (error) {
-    console.error(`Failed to check admitted participant for ${roomId}:`, error.message);
-    return false;
-  }
-}
-
-function wasAdmitted(roomId, participantId) {
-  const seenAt = admittedParticipants.get(roomId)?.get(participantId);
-  if (!seenAt) return false;
-  if (Date.now() - seenAt > ADMITTED_TTL_MS) {
-    admittedParticipants.get(roomId).delete(participantId);
-    return false;
-  }
-  return true;
-}
+const admissions = createRoomAdmissions({ Room });
+const identifySocket = createSocketIdentity({ User });
+// Connections for a room's HTML, CSS or presence that arrived before the same
+// person was let into the room itself: socket id -> { socket, namespace, join }.
+const waitingForRoom = new Map();
 
 setInterval(() => {
   const now = Date.now();
   droppedSocketInfo.forEach((entry, socketId) => {
     if (now - entry.at > RECOVERY_WINDOW_MS) droppedSocketInfo.delete(socketId);
   });
-  admittedParticipants.forEach((people, roomId) => {
-    people.forEach((seenAt, participantId) => {
-      if (now - seenAt > ADMITTED_TTL_MS) people.delete(participantId);
-    });
-    if (people.size === 0) admittedParticipants.delete(roomId);
-  });
+  admissions.prune();
 }, 60 * 1000).unref();
 
 function getNamespaceAdapterRoom(namespace, roomId) {
@@ -262,12 +219,29 @@ function getRoomState(roomId) {
   if (!roomStateMap[roomId]) {
     roomStateMap[roomId] = {
       leaderParticipantId: null,
+      leaderUserId: null,
+      ownerUserId: null,
+      // Roles the leader gave out, by account, so reloading does not undo them.
+      roles: new Map(),
       pendingClients: [],
       leaderReconnectTimer: null,
     };
   }
 
   return roomStateMap[roomId];
+}
+
+// The leader is one tab of one account. Tab ids are visible to everyone in the
+// room, so the id alone proves nothing.
+function isRoomLeader(roomState, person) {
+  return Boolean(person?.userId && roomState?.leaderParticipantId
+    && person.participantId === roomState.leaderParticipantId
+    && person.userId === roomState.leaderUserId);
+}
+
+function setRoomLeader(roomState, person) {
+  roomState.leaderParticipantId = person ? person.participantId : null;
+  roomState.leaderUserId = person ? person.userId : null;
 }
 
 function getPendingClients(roomId) {
@@ -277,7 +251,7 @@ function getPendingClients(roomId) {
 function emitJoinRequest(roomId) {
   const roomState = getRoomState(roomId);
   const clients = getAllConnectedClients(roomId, '/js');
-  const leader = clients.find((client) => client.participantId === roomState.leaderParticipantId && client.isLeader);
+  const leader = clients.find((client) => isRoomLeader(roomState, client) && client.isLeader);
 
   if (!leader) {
     return;
@@ -311,14 +285,14 @@ function promoteNextLeader(roomId) {
   // In an interview room nobody but the interviewer leads.
   const nextLeader = interviewLive.isInterview(roomId)
     ? clients.find((client) => interviewLive.isInterviewer(roomId, client.userId))
-    : clients[0];
+    : clients.find((client) => client.userId === roomState.ownerUserId) || clients[0];
 
-  roomState.leaderParticipantId = nextLeader ? nextLeader.participantId : null;
+  setRoomLeader(roomState, nextLeader);
 
   clients.forEach((client) => {
     const info = userSocketMap[client.socketId];
     if (info) {
-      info.isLeader = client.participantId === roomState.leaderParticipantId;
+      info.isLeader = isRoomLeader(roomState, client);
     }
   });
 }
@@ -339,7 +313,7 @@ function scheduleLeaderPromotion(roomId) {
   roomState.leaderReconnectTimer = setTimeout(() => {
     roomState.leaderReconnectTimer = null;
     const leaderReconnected = getAllConnectedClients(roomId, '/js')
-      .some((client) => client.participantId === roomState.leaderParticipantId);
+      .some((client) => isRoomLeader(roomState, client));
 
     if (!leaderReconnected) {
       promoteNextLeader(roomId);
@@ -378,10 +352,74 @@ async function syncRoomActivity(roomId, activeUsers) {
   }
 }
 
+const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 200;
+
+// Puts a connection into its room and tells everyone there.
+function enterRoom(socket, namespace, { roomId, username, role, participantId, userId }) {
+  const roomState = getRoomState(roomId);
+  const givenRole = roomState.roles.get(userId) || role;
+  const isLeader = namespace === '/js' && isRoomLeader(roomState, { participantId, userId });
+
+  userSocketMap[socket.id] = { username, role: givenRole, participantId, isLeader, userId, roomId };
+  socket.join(roomId);
+  if (namespace === '/js') {
+    admissions.remember(roomId, userId);
+    // A rejoin replaces any older socket of the same person still waiting.
+    roomState.pendingClients = roomState.pendingClients.filter((client) => client.participantId !== participantId);
+  }
+
+  const clients = getAllConnectedClients(roomId, namespace);
+  if (namespace === '/js') {
+    syncRoomActivity(roomId, clients.length);
+  }
+
+  clients.forEach(({ socketId: clientId }) => {
+    io.of(namespace).to(clientId).emit(ACTIONS.JOINED, {
+      clients,
+      pendingClients: namespace === '/js' ? roomState.pendingClients : [],
+      username,
+      socketId: socket.id,
+      participantId,
+    });
+  });
+  if (namespace !== '/js') return;
+  if (givenRole !== role) {
+    // Their page asked for another role than the one the leader gave them.
+    socket.emit(ACTIONS.ROLE_CHANGED, { clients, pendingClients: roomState.pendingClients, participantId, role: givenRole, username });
+  }
+  if (isLeader && roomState.pendingClients.length) {
+    emitJoinRequest(roomId);
+  }
+  openWaitingConnections(roomId, userId);
+}
+
+// Being in the room itself (/js) is what gives access to its other parts.
+function isInRoom(roomId, userId) {
+  return getAllConnectedClients(roomId, '/js').some((client) => client.userId === userId);
+}
+
+function openWaitingConnections(roomId, userId) {
+  waitingForRoom.forEach(({ socket, namespace, join }, socketId) => {
+    if (join.roomId !== roomId || join.userId !== userId) return;
+    waitingForRoom.delete(socketId);
+    enterRoom(socket, namespace, join);
+  });
+}
+
 function setupNamespace(namespace) {
+  io.of(namespace).use(identifySocket);
   io.of(namespace).on('connection', (socket) => {
     const codeChangeThrottle = createCodeChangeThrottle();
     socket.on('disconnect', () => codeChangeThrottle.close());
+    // No event carries null; the handlers below expect an object or nothing.
+    socket.use(([, payload], next) => {
+      if (payload !== null) next();
+    });
+
+    // This connection's own record, only if it really is in that room.
+    const memberOf = (roomId) => (
+      typeof roomId === 'string' && roomId !== socket.id && socket.rooms.has(roomId) ? userSocketMap[socket.id] || null : null
+    );
 
     // A recovered connection keeps its id and rooms, and the missed events
     // are replayed by Socket.IO. Put back who it was and tell the room.
@@ -390,124 +428,166 @@ function setupNamespace(namespace) {
       droppedSocketInfo.delete(socket.id);
       if (dropped) {
         userSocketMap[socket.id] = dropped.info;
+      } else {
+        // Nobody knows who this was any more (the server restarted): it has
+        // to join again like anyone else.
+        [...socket.rooms].filter((roomId) => roomId !== socket.id).forEach((roomId) => socket.leave(roomId));
+      }
+      if (dropped) {
         [...socket.rooms].filter((roomId) => roomId !== socket.id).forEach((roomId) => {
           if (namespace !== '/js') return;
           const roomState = getRoomState(roomId);
           if (!roomState.leaderParticipantId
             && (!interviewLive.isInterview(roomId) || interviewLive.isInterviewer(roomId, dropped.info.userId))) {
-            roomState.leaderParticipantId = dropped.info.participantId;
+            setRoomLeader(roomState, dropped.info);
           }
-          if (roomState.leaderParticipantId === dropped.info.participantId) {
+          if (isRoomLeader(roomState, dropped.info)) {
             cancelLeaderPromotion(roomState);
           }
-          dropped.info.isLeader = roomState.leaderParticipantId === dropped.info.participantId;
+          dropped.info.isLeader = isRoomLeader(roomState, dropped.info);
           const clients = getAllConnectedClients(roomId, namespace);
           syncRoomActivity(roomId, clients.length);
           broadcastRoomSnapshot(roomId, { reconnected: true, username: dropped.info.username });
           emitJoinRequest(roomId);
+          openWaitingConnections(roomId, dropped.info.userId);
         });
       }
     }
 
-    socket.on(ACTIONS.JOIN, async ({ roomId, username, role, participantId, userId }) => {
-      if (namespace === '/js') {
-        // Interview rooms are one to one: the interviewer (the owner) always
-        // leads, the candidate always waits to be let in, nobody else joins.
-        await interviewLive.load(Room, roomId);
-        const roomState = getRoomState(roomId);
-        const interviewRole = interviewLive.joinRole(roomId, userId, [
-          ...getAllConnectedClients(roomId, '/js'),
-          ...roomState.pendingClients,
-        ].filter((client) => client.participantId !== participantId && !interviewLive.isInterviewer(roomId, client.userId))
-          .map((client) => client.userId || client.participantId));
-        if (interviewRole === 'full') {
-          socket.emit(ACTIONS.JOIN_ERROR, { message: 'This interview already has a candidate.' });
-          return;
-        }
-        if (interviewRole === 'interviewer' && roomState.leaderParticipantId !== participantId) {
-          roomState.leaderParticipantId = participantId;
-          getAllConnectedClients(roomId, '/js').forEach((client) => {
-            if (userSocketMap[client.socketId]) userSocketMap[client.socketId].isLeader = false;
-          });
-        }
-        let clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
-        const isReturningLeader = roomState.leaderParticipantId === participantId;
-        const isReturningParticipant = (interviewRole === 'candidate' || (clientsInRoom && clientsInRoom.size > 0)) && !isReturningLeader
-          ? await wasAdmittedBefore(roomId, participantId)
-          : false;
-        if (!socket.connected) {
-          return;
-        }
-        // Look again: someone may have joined while the database answered.
-        clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
-        // The candidate never takes over an empty interview room.
-        const isFirst = (!clientsInRoom || clientsInRoom.size === 0) && interviewRole !== 'candidate';
+    socket.on(ACTIONS.JOIN, async (payload) => {
+      const { roomId, participantId } = payload || {};
+      const user = socket.data.user;
+      const refuse = (message) => socket.emit(ACTIONS.JOIN_ERROR, { message });
+      if (!user) {
+        refuse('Please refresh the page and sign in again to join this room.');
+        return;
+      }
+      if (!isId(roomId) || !isId(participantId)) {
+        refuse('Unable to join this room.');
+        return;
+      }
+      // One connection is in one room: its role there must not carry over.
+      if (socket.data.roomId && socket.data.roomId !== roomId) {
+        refuse('Please refresh the page to join another room.');
+        return;
+      }
+      socket.data.roomId = roomId;
+      const userId = user.id;
+      const role = payload.role === 'spectator' ? 'spectator' : 'editor';
+      let username = typeof payload.username === 'string' && payload.username.trim()
+        ? payload.username.trim().slice(0, 80)
+        : user.name;
 
-        if (!isFirst && !isReturningLeader && !isReturningParticipant) {
-          const alreadyPending = roomState.pendingClients.some((client) => client.participantId === participantId);
-          if (!alreadyPending) {
-            roomState.pendingClients.push({
-              socketId: socket.id,
-              username,
-              role,
-              participantId,
-              userId: userId || null,
-            });
-          }
-
-          userSocketMap[socket.id] = { username, role, participantId, isLeader: false, userId: userId || null };
-          socket.emit(ACTIONS.JOIN_PENDING, {
-            pendingClients: roomState.pendingClients,
-          });
-          emitJoinRequest(roomId);
-          return;
+      if (namespace !== '/js') {
+        const join = { roomId, username, role, participantId, userId };
+        if (isInRoom(roomId, userId)) enterRoom(socket, namespace, join);
+        else {
+          waitingForRoom.set(socket.id, { socket, namespace, join });
+          // Tells the page to ask again if its connection drops meanwhile.
+          socket.emit(ACTIONS.JOIN_PENDING, { pendingClients: [] });
         }
-
-        if (isFirst || isReturningLeader) {
-          roomState.leaderParticipantId = participantId;
-          cancelLeaderPromotion(roomState);
-        }
+        return;
       }
 
+      // The same rule as opening the room's page.
+      let room = null;
+      try {
+        room = await Room.findOne({ roomId }).select('roomId owner collaborators privacy').lean();
+      } catch (error) {
+        console.error(`Failed to check access to ${roomId}:`, error.message);
+        refuse('Could not open the room just now. Please try again.');
+        return;
+      }
+      if (!room || !canAccessRoom(room, userId)) {
+        refuse('You do not have access to this room.');
+        return;
+      }
+      if (!socket.connected) return;
+
+      // Interview rooms are one to one: the interviewer (the owner) always
+      // leads, the candidate always waits to be let in, nobody else joins.
+      await interviewLive.load(Room, roomId);
+      // The interviewer decides who to let in by this name.
+      if (interviewLive.isInterview(roomId)) username = user.name;
       const roomState = getRoomState(roomId);
-      const isLeader = namespace === '/js'
-        ? participantId === roomState.leaderParticipantId
-        : false;
-
-      userSocketMap[socket.id] = { username, role, participantId, isLeader, userId: userId || null };
-      socket.join(roomId);
-      if (namespace === '/js') {
-        rememberAdmitted(roomId, participantId);
-        // A rejoin replaces any older socket of the same person still waiting.
-        roomState.pendingClients = roomState.pendingClients.filter((client) => client.participantId !== participantId);
+      const tabTaken = () => [...getAllConnectedClients(roomId, '/js'), ...roomState.pendingClients]
+        .some((client) => client.participantId === participantId && client.userId !== userId);
+      const refuseTab = () => refuse('Someone else is using this tab’s place in the room. Close this tab and open the link in a new one.');
+      if (tabTaken()) {
+        refuseTab();
+        return;
       }
-
-      const clients = getAllConnectedClients(roomId, namespace);
-      if (namespace === '/js') {
-        syncRoomActivity(roomId, clients.length);
+      const interviewRole = interviewLive.joinRole(roomId, userId, [
+        ...getAllConnectedClients(roomId, '/js'),
+        ...roomState.pendingClients,
+      ].filter((client) => client.participantId !== participantId && !interviewLive.isInterviewer(roomId, client.userId))
+        .map((client) => client.userId || client.participantId));
+      if (interviewRole === 'full') {
+        socket.emit(ACTIONS.JOIN_ERROR, { message: 'This interview already has a candidate.' });
+        return;
       }
-
-      clients.forEach(({ socketId: clientId }) => {
-        io.of(namespace).to(clientId).emit(ACTIONS.JOINED, {
-          clients,
-          pendingClients: namespace === '/js' ? roomState.pendingClients : [],
-          username,
-          socketId: socket.id,
-          participantId,
+      // The owner leads their own room whenever they are in it, even if
+      // someone else got there first (after a restart, for example). In an
+      // interview the newest of their tabs leads.
+      roomState.ownerUserId = String(room.owner);
+      const ownerTakesOver = interviewRole
+        ? interviewRole === 'interviewer'
+        : userId === roomState.ownerUserId && roomState.leaderUserId !== userId;
+      if (ownerTakesOver && !isRoomLeader(roomState, { participantId, userId })) {
+        setRoomLeader(roomState, { participantId, userId });
+        getAllConnectedClients(roomId, '/js').forEach((client) => {
+          if (userSocketMap[client.socketId]) userSocketMap[client.socketId].isLeader = false;
         });
-      });
-      if (namespace === '/js' && isLeader && roomState.pendingClients.length) {
-        emitJoinRequest(roomId);
       }
+      let clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
+      const isReturningLeader = isRoomLeader(roomState, { participantId, userId });
+      const isReturningParticipant = (interviewRole === 'candidate' || (clientsInRoom && clientsInRoom.size > 0)) && !isReturningLeader
+        ? await admissions.has(roomId, userId)
+        : false;
+      if (!socket.connected) {
+        return;
+      }
+      // Look again: things may have changed while the database answered.
+      if (!roomStateMap[roomId]) roomStateMap[roomId] = roomState;
+      if (tabTaken()) {
+        refuseTab();
+        return;
+      }
+      clientsInRoom = getNamespaceAdapterRoom(namespace, roomId);
+      // The candidate never takes over an empty interview room.
+      const isFirst = (!clientsInRoom || clientsInRoom.size === 0) && interviewRole !== 'candidate';
+
+      if (!isFirst && !isReturningLeader && !isReturningParticipant) {
+        // Asking again from the same tab replaces the earlier request.
+        roomState.pendingClients = [
+          ...roomState.pendingClients.filter((client) => client.participantId !== participantId),
+          { socketId: socket.id, username, role, participantId, userId },
+        ];
+
+        userSocketMap[socket.id] = { username, role, participantId, isLeader: false, userId, roomId };
+        socket.emit(ACTIONS.JOIN_PENDING, {
+          pendingClients: roomState.pendingClients,
+        });
+        emitJoinRequest(roomId);
+        return;
+      }
+
+      if (isFirst || isReturningLeader) {
+        setRoomLeader(roomState, { participantId, userId });
+        cancelLeaderPromotion(roomState);
+      }
+
+      enterRoom(socket, namespace, { roomId, username, role, participantId, userId });
     });
 
     socket.on(ACTIONS.CODE_CHANGE, ({ roomId, code, editorType, changed } = {}) => {
-      if (!roomId) return;
+      const info = memberOf(roomId);
+      if (!info || info.role === 'spectator') return;
       // Interview rooms: the candidate's edits stop when the clock does.
-      if (interviewLive.blocksEdit(roomId, userSocketMap[socket.id]?.userId)) return;
+      if (interviewLive.blocksEdit(roomId, info.userId)) return;
       codeChangeThrottle.submit(`${roomId}\u0000${editorType}`, () => {
         let text = code;
-        if (typeof code === 'string' && socket.rooms.has(roomId)) {
+        if (typeof code === 'string') {
           if (editorType === 'react-files') text = liveDocs.applyProject(namespace, roomId, code, changed);
           else if (liveDocs.setText(namespace, roomId, editorType, code, { from: socket.id })) return;
         }
@@ -517,8 +597,9 @@ function setupNamespace(namespace) {
 
     // One page hands its copy of the code to someone who just joined. Files
     // that are open in an editor go out as they are right now.
-    socket.on(ACTIONS.SYNC_CODE, ({ socketId, code, editorType }) => {
-      const roomId = [...socket.rooms].find((id) => id !== socket.id);
+    socket.on(ACTIONS.SYNC_CODE, ({ socketId, code, editorType } = {}) => {
+      const roomId = userSocketMap[socket.id]?.roomId;
+      if (!memberOf(roomId) || !getNamespaceAdapterRoom(namespace, roomId)?.has(socketId)) return;
       const docNamespace = { html: '/html', css: '/css' }[editorType] || namespace;
       const text = editorType === 'react-files'
         ? liveDocs.applyProject(namespace, roomId, code, [])
@@ -526,42 +607,52 @@ function setupNamespace(namespace) {
       io.of(namespace).to(socketId).emit(ACTIONS.CODE_CHANGE, { code: text, editorType });
     });
 
-    socket.on('cursor-change', ({ roomId, username, color, cursor, editorType }) => {
+    socket.on('cursor-change', ({ roomId, color, cursor, editorType } = {}) => {
+      const info = memberOf(roomId);
+      if (!info) return;
       socket.volatile.in(roomId).emit('cursor-change', {
         socketId: socket.id,
-        username,
+        username: info.username,
         color,
         cursor,
         editorType,
       });
     });
 
-    socket.on('pointer-move', ({ roomId, username, x, y }) => {
+    socket.on('pointer-move', ({ roomId, x, y } = {}) => {
+      const info = memberOf(roomId);
+      if (!info) return;
       socket.volatile.in(roomId).emit('pointer-move', {
         socketId: socket.id,
-        username,
+        username: info.username,
         x,
         y,
       });
     });
 
-    socket.on(ACTIONS.UPDATE_ROLE, async ({ roomId, participantId, role }) => {
+    socket.on(ACTIONS.UPDATE_ROLE, async ({ roomId, participantId, role } = {}) => {
       const requester = userSocketMap[socket.id];
-      const roomState = getRoomState(roomId);
+      const roomState = roomStateMap[roomId];
 
-      if (namespace !== '/js' || !requester?.isLeader || requester.participantId !== roomState.leaderParticipantId) {
+      if (namespace !== '/js' || !memberOf(roomId) || !requester.isLeader || !isRoomLeader(roomState, requester)
+        || !['editor', 'spectator'].includes(role)) {
         return;
       }
 
-      let targetUsername = '';
-      let targetUserId = null;
-      for (const [, info] of Object.entries(userSocketMap)) {
-        if (info.participantId === participantId) {
+      const target = getAllConnectedClients(roomId, namespace).find((client) => client.participantId === participantId);
+      if (!target) return;
+      const targetUsername = target.username;
+      const targetUserId = target.userId;
+      // The role is the person's, in all their tabs. Only the leader's own
+      // tabs are set one by one, so they cannot lock themselves out.
+      const isOwnTab = targetUserId === requester.userId;
+      if (!isOwnTab) roomState.roles.set(targetUserId, role);
+      Object.values(userSocketMap).forEach((info) => {
+        if (info.roomId === roomId && info.userId === targetUserId
+          && (!isOwnTab || info.participantId === participantId)) {
           info.role = role;
-          targetUsername = info.username;
-          targetUserId = info.userId;
         }
-      }
+      });
 
       const room = await Room.findOne({ roomId }).select('roomId title');
       await createNotification({
@@ -589,15 +680,15 @@ function setupNamespace(namespace) {
       });
     });
 
-    socket.on(ACTIONS.ADMIT_PARTICIPANT, async ({ roomId, participantId }) => {
+    socket.on(ACTIONS.ADMIT_PARTICIPANT, async ({ roomId, participantId } = {}) => {
       if (namespace !== '/js') {
         return;
       }
 
       const requester = userSocketMap[socket.id];
-      const roomState = getRoomState(roomId);
+      const roomState = roomStateMap[roomId];
 
-      if (!requester?.isLeader || requester.participantId !== roomState.leaderParticipantId) {
+      if (!memberOf(roomId) || !requester.isLeader || !isRoomLeader(roomState, requester)) {
         return;
       }
 
@@ -634,13 +725,14 @@ function setupNamespace(namespace) {
       }
 
       pendingSocket.join(roomId);
-      rememberAdmitted(roomId, pendingClient.participantId);
+      admissions.remember(roomId, pendingInfo.userId);
       if (interviewLive.isInterview(roomId)) {
         interviewLive.setCandidate(Room, roomId, pendingInfo.userId);
       }
       io.of('/js').to(pendingClient.socketId).emit(ACTIONS.JOIN_APPROVED, {
         roomId,
       });
+      openWaitingConnections(roomId, pendingInfo.userId);
 
       const room = await Room.findOne({ roomId }).select('roomId title');
       await createNotification({
@@ -663,12 +755,10 @@ function setupNamespace(namespace) {
     });
 
     socket.on('send-message', (payload = {}) => {
-      if (!payload.roomId) {
-        return;
-      }
-
-      const { roomId, ...messagePayload } = payload;
-      socket.in(roomId).emit('receive-message', messagePayload);
+      const { roomId, ...messagePayload } = payload || {};
+      const info = memberOf(roomId);
+      if (!info) return;
+      socket.in(roomId).emit('receive-message', { ...messagePayload, username: info.username });
     });
 
     // Live-preview console lines, forwarded for MCP agents (see mcp/previewLogs.js).
@@ -710,16 +800,19 @@ function setupNamespace(namespace) {
         getInfo: (socketId) => userSocketMap[socketId],
         isLeader: (client, roomId) => {
           const info = userSocketMap[client.id];
-          return Boolean(info?.isLeader && roomStateMap[roomId]?.leaderParticipantId === info.participantId);
+          return Boolean(info?.isLeader && isRoomLeader(roomStateMap[roomId], info));
         },
       });
     }
 
-    socket.on('code-output', ({ roomId, ...payload }) => {
-      socket.in(roomId).emit('code-output', payload);
+    socket.on('code-output', ({ roomId, ...payload } = {}) => {
+      const info = memberOf(roomId);
+      if (!info) return;
+      socket.in(roomId).emit('code-output', { ...payload, username: info.username });
     });
 
     socket.on('disconnecting', (reason) => {
+      waitingForRoom.delete(socket.id);
       const rooms = [...socket.rooms];
       const info = userSocketMap[socket.id] || {};
       // Keep who this was, in case the connection is recovered. A page that
@@ -744,13 +837,13 @@ function setupNamespace(namespace) {
         }
 
         const roomState = getRoomState(roomId);
-        const wasLeader = info.participantId && roomState.leaderParticipantId === info.participantId && namespace === '/js';
+        const wasLeader = namespace === '/js' && isRoomLeader(roomState, info);
 
         delete userSocketMap[socket.id];
 
         if (wasLeader) {
           const leaderStillConnected = getAllConnectedClients(roomId, namespace)
-            .some((client) => client.participantId === roomState.leaderParticipantId);
+            .some((client) => isRoomLeader(roomState, client));
           if (!leaderStillConnected) {
             scheduleLeaderPromotion(roomId);
           }

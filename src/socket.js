@@ -1,4 +1,5 @@
 import { io } from "socket.io-client";
+import { getStoredToken } from "./utils/auth";
 
 export const resolveBackendUrl = () => {
   const envBackend = process.env.REACT_APP_BACKEND?.trim();
@@ -49,6 +50,9 @@ export const getBackendCandidates = () => {
 // it, fall back to HTTP long-polling. Reconnects keep trying with a growing
 // delay, so a weak connection is not hammered.
 const baseOptions = {
+  // Proves who is signed in. A function, so every reconnect sends the
+  // current sign-in.
+  auth: (send) => send({ token: getStoredToken() }),
   transports: ["websocket", "polling"],
   tryAllTransports: true,
   forceNew: true,

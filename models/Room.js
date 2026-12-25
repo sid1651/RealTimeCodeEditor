@@ -333,11 +333,10 @@ const roomSchema = new mongoose.Schema(
       type: [collaboratorSchema],
       default: [],
     },
-    // Browser ids (participantId) the room leader has let in, so they can
-    // rejoin after a dropped connection or a server restart without being
+    // Accounts the room leader has let in, so they can rejoin after a dropped connection or a server restart without being
     // admitted again. Capped; not returned by default.
-    admittedParticipants: {
-      type: [{ _id: false, participantId: String, at: Date }],
+    admittedUsers: {
+      type: [{ _id: false, userId: String, at: Date }],
       default: [],
       select: false,
     },
